@@ -274,3 +274,29 @@ func TestIsNewer(t *testing.T) {
 		}
 	}
 }
+
+// TestWeeklyBetaTags: the weekly beta run (.claude/commands/weekly-beta.md)
+// tags v<base>-beta<N> as a prerelease and Michael installs it from the app
+// on the pre-release channel; the stable release later goes on the same
+// base. Each step must read as an update, and stable users must not be
+// offered a beta.
+func TestWeeklyBetaTags(t *testing.T) {
+	steps := []string{"v5.0.1", "v5.0.2-beta1", "v5.0.2-beta2", "v5.0.2-beta10", "v5.0.2"}
+	for i := 1; i < len(steps); i++ {
+		if !isNewer(steps[i], steps[i-1]) {
+			t.Errorf("%s is not newer than %s", steps[i], steps[i-1])
+		}
+	}
+
+	releases := []githubRelease{
+		{TagName: "v5.0.2-beta1", Prerelease: true},
+		{TagName: "v5.0.1"},
+		{TagName: "v0.0.0-main", Prerelease: true},
+	}
+	if got := bestRelease(releases, "stable"); got == nil || got.TagName != "v5.0.1" {
+		t.Errorf("stable channel: best = %v, want v5.0.1", got)
+	}
+	if got := bestRelease(releases, "pre-release"); got == nil || got.TagName != "v5.0.2-beta1" {
+		t.Errorf("pre-release channel: best = %v, want v5.0.2-beta1", got)
+	}
+}

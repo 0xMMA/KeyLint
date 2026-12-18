@@ -135,6 +135,31 @@ the repository, and both run only for this repository's branches.
 
 ---
 
+## Weekly beta
+
+Every Saturday at 00:00 (Berlin) a systemd user timer on Michael's dev machine
+opens a tab in herdr's `keylint` workspace and starts Claude Code there on
+`.claude/commands/weekly-beta.md`, visibly rather than headless. The run merges
+Dependabot's PRs (scheduled for Friday 18:00, so CI is done by then) and fixes
+what is small enough. When main then ships something the newest release or beta
+does not, it tags `v<next>-beta<N>` and publishes it as a **prerelease**.
+Michael installs it from the app, with the update channel in Settings › About
+set to Pre-release. Stable users never see it: `bestRelease` skips
+prereleases on the stable channel.
+
+- **Version.** The base is the last stable with the patch bumped, or the minor
+  when a `feat` commit came in since then. N counts up per base: `-beta1`,
+  `-beta2`, … with no dot, because `parseTrailingInt` reads `beta.2` as 0.
+- **Promotion.** It happens only on Michael's word, in a session he is in:
+  tag the stable `v<base>` on the commit of the beta he names (he tested that
+  one, not a newer main), then `/publish`.
+- **Machine side.** `scripts/weekly-beta/`: `launch.sh` (the herdr part),
+  the timer and service, and `install.sh`. They need lingering and a running
+  herdr server. If herdr is not up when the timer fires, the service retries
+  every 15 minutes for six hours. Check with
+  `systemctl --user list-timers keylint-weekly-beta.timer` and
+  `journalctl --user -u keylint-weekly-beta`.
+
 ## The bundled WebView2 bootstrapper
 
 The Windows installer bundles `MicrosoftEdgeWebview2Setup.exe`. It is the only
