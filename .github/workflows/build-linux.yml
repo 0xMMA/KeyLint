@@ -103,7 +103,7 @@ jobs:
         run: pkg-config --exists --print-errors gtk+-3.0 webkit2gtk-4.1
 
       - name: Install Wails v3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -304,7 +304,7 @@ jobs:
         run: pkg-config --exists --print-errors gtk+-3.0 webkit2gtk-4.1
 
       - name: Install Wails v3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -388,7 +388,7 @@ jobs:
         run: pkg-config --exists --print-errors gtk+-3.0 webkit2gtk-4.1
 
       - name: Install Wails v3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
