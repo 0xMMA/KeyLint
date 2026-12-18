@@ -22,15 +22,6 @@ const (
 	wmSysKeyUp   = 0x0105
 	wmTimer      = 0x0113
 
-	vkLControl = 0xA2
-	vkRControl = 0xA3
-	vkLShift   = 0xA0
-	vkRShift   = 0xA1
-	vkLMenu    = 0xA4 // Left Alt
-	vkRMenu    = 0xA5 // Right Alt
-	vkLWin     = 0x5B
-	vkRWin     = 0x5C
-
 	// Tag for self-generated input (CopyFromForeground sends Ctrl+C).
 	// Checked in the hook to avoid intercepting our own synthetic keypresses.
 	extraInfoTag = 0x4B4C // "KL" in hex
@@ -45,6 +36,7 @@ var (
 	setTimer            = user32.NewProc("SetTimer")
 	killTimer           = user32.NewProc("KillTimer")
 	postThreadMessage   = user32.NewProc("PostThreadMessageW")
+	getAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 	getThreadId         = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
 )
 
@@ -104,14 +96,28 @@ type windowsService struct {
 	// posting wmReset instead of touching these fields.
 	tapState       tapPhase // double-tap detection phase
 	timerID        uintptr  // ID returned by SetTimer for the running double-tap timer (0 = none)
-	mods           Modifier // currently held modifier keys
+	mods           modState // held modifier keys, resynchronised before a trigger key is matched
 	indepPending   int      // independent mode: -1=none, 0=fix, 1=pyramidize (fire on keyup)
 	indepPendingVK uint16   // trigger VK we're waiting for keyup on
 }
 
 // NewPlatformService returns the Windows WH_KEYBOARD_LL implementation.
 func NewPlatformService() Service {
-	return &windowsService{ch: make(chan ShortcutEvent, eventBuffer), indepPending: -1}
+	return &windowsService{
+		ch:           make(chan ShortcutEvent, eventBuffer),
+		indepPending: -1,
+		mods:         modState{held: keyHeld},
+	}
+}
+
+// keyHeld reports whether Windows holds a key down right now: the high bit
+// of GetAsyncKeyState. That includes injected input — KeyLint's own Ctrl+C
+// and Ctrl+V among it, see modState. Read in the hook when a trigger key goes
+// down, so the foreground window is the one receiving it, not an elevated one
+// whose input the hook never sees.
+func keyHeld(vk uint16) bool {
+	r, _, _ := getAsyncKeyState.Call(uintptr(vk))
+	return uint16(r)&0x8000 != 0
 }
 
 func (s *windowsService) Register(cfg ShortcutConfig) error {
@@ -222,22 +228,22 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 		return ret
 	}
 
-	// Pass through our own synthetic keypresses (from CopyFromForeground / PasteToForeground).
-	if kb.DwExtraInfo == extraInfoTag {
-		ret, _, _ := callNextHookEx.Call(s.hookH, uintptr(nCode), wParam, lParam)
-		return ret
-	}
-
 	vk := uint16(kb.VKCode)
 	isDown := wParam == wmKeyDown || wParam == wmSysKeyDown
 	isUp := wParam == wmKeyUp || wParam == wmSysKeyUp
 
+	// Pass through our own synthetic keypresses (from CopyFromForeground /
+	// PasteToForeground). A modifier they release may still be under the
+	// user's finger: modState remembers it.
+	if kb.DwExtraInfo == extraInfoTag {
+		s.mods.injected(vk, isDown, isUp)
+		ret, _, _ := callNextHookEx.Call(s.hookH, uintptr(nCode), wParam, lParam)
+		return ret
+	}
+
 	// Track modifier state.
-	if mod := vkToModifier(vk); mod != 0 {
-		if isDown {
-			s.mods |= mod
-		} else if isUp {
-			s.mods &^= mod
+	if _, isMod := s.mods.event(vk, isDown, isUp); isMod {
+		if isUp {
 			// If modifier released while a fix is still pending, fire it immediately.
 			// In tapFiredWaitRelease the fix already went out — keep absorbing the
 			// held trigger key there instead of firing a second one.
@@ -260,16 +266,32 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 	delay := s.doubleTapDelay
 	s.mu.Unlock()
 
+	// The tracked modifiers can be stale — a key-up sent to an elevated window
+	// never reaches this hook (see modState). A trigger key going down is
+	// matched against the modifiers actually held.
+	triggers := []uint16{fixKC.VK}
+	if mode == "independent" {
+		triggers = append(triggers, pyrKC.VK)
+	}
+	tracked := s.mods.mods
+	mods := s.mods.forKey(vk, isDown, triggers...)
+	if mods != tracked || mods&s.mods.own != 0 {
+		// A resync that changed the state, or a modifier kept because KeyLint's
+		// own input released it under the user's finger: both are the cases
+		// Windows' key state alone would get wrong.
+		logger.Info("shortcut: modifiers resynced", "tracked", tracked, "matched", mods, "kept_for_own_input", mods&s.mods.own)
+	}
+
 	if mode == "independent" {
 		if isDown {
-			if vk == fixKC.VK && s.mods == fixKC.Modifiers {
-				logger.Debug("shortcut: independent fix match (keydown)", "vk", vk, "mods", s.mods)
+			if vk == fixKC.VK && mods == fixKC.Modifiers {
+				logger.Debug("shortcut: independent fix match (keydown)", "vk", vk, "mods", mods)
 				s.indepPending = 0
 				s.indepPendingVK = vk
 				return 1 // suppress — fire on keyup
 			}
-			if vk == pyrKC.VK && s.mods == pyrKC.Modifiers {
-				logger.Debug("shortcut: independent pyramidize match (keydown)", "vk", vk, "mods", s.mods)
+			if vk == pyrKC.VK && mods == pyrKC.Modifiers {
+				logger.Debug("shortcut: independent pyramidize match (keydown)", "vk", vk, "mods", mods)
 				s.indepPending = 1
 				s.indepPendingVK = vk
 				return 1 // suppress — fire on keyup
@@ -284,7 +306,7 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 		}
 	} else {
 		// Double-tap mode: match fix combo's trigger key + modifiers.
-		isTrigger := vk == fixKC.VK && s.mods == fixKC.Modifiers
+		isTrigger := vk == fixKC.VK && mods == fixKC.Modifiers
 
 		switch s.tapState {
 		case tapIdle:
@@ -331,7 +353,7 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 				s.tapState = tapIdle
 				s.stopTimer()
 				s.postAction(1) // pyramidize
-				return 1         // suppress
+				return 1        // suppress
 			}
 		}
 	}
@@ -424,20 +446,4 @@ func (s *windowsService) messageLoop() {
 // Simulate fires a synthetic shortcut event (used by --simulate-shortcut and dev UI).
 func (s *windowsService) Simulate() {
 	deliver(s.ch, ShortcutEvent{Source: "simulate", Action: "fix"})
-}
-
-// vkToModifier maps virtual key codes to modifier flags.
-func vkToModifier(vk uint16) Modifier {
-	switch vk {
-	case vkLControl, vkRControl:
-		return ModCtrl
-	case vkLShift, vkRShift:
-		return ModShift
-	case vkLMenu, vkRMenu:
-		return ModAlt
-	case vkLWin, vkRWin:
-		return ModWin
-	default:
-		return 0
-	}
 }
