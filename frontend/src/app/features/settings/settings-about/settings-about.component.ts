@@ -43,7 +43,7 @@ const UNLOCK_TAPS = 7;
         <!-- The channel stays settable in a dev build: it decides which
              release the dev channel's "latest release" offer installs. -->
         <app-setting-row data-testid="update-channel-section" label="Update channel" forId="update-channel"
-          hint="Auto detects from your current version: pre-release versions check for pre-releases, stable versions check for stable only. Test builds count as pre-release.">
+          hint="Auto checks for stable releases only. Pick Pre-release for the weekly betas. (Auto on a 4.x pre-release or a test build checks for pre-releases.)">
           <kl-select
             class="w-56"
             inputId="update-channel"

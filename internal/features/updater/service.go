@@ -257,9 +257,14 @@ func (s *Service) resolveChannel() string {
 			return cfg.UpdateChannel
 		}
 	}
-	// Auto-detect from current version.
+	// Auto-detect from the current version. Before 5.0 every release was a
+	// pre-release, so running one meant running betas, and dev builds
+	// (0.0.0-…) still count as that. From 5.0 on, betas come weekly and
+	// unattended (.claude/commands/weekly-beta.md): they reach only whoever
+	// picks Pre-release in Settings. A beta installed once does not keep its
+	// user on betas.
 	pv := parseVersion(s.currentVersion)
-	if pv.preType < 3 {
+	if pv.preType < 3 && pv.major < 5 {
 		return "pre-release"
 	}
 	return "stable"

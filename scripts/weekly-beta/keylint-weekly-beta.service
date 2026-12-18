@@ -1,0 +1,14 @@
+[Unit]
+Description=KeyLint weekly beta: open the session in herdr
+# herdr not running (after a reboot, before anyone attached): retry every
+# 15 minutes for about six hours, then give up until next Saturday. 25 starts
+# fit in 6 h at this spacing, so the window is 7 h: the 26th is refused.
+StartLimitIntervalSec=7h
+StartLimitBurst=25
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/keylint-weekly-beta
+Restart=on-failure
+RestartSec=15min

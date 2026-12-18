@@ -274,3 +274,56 @@ func TestIsNewer(t *testing.T) {
 		}
 	}
 }
+
+// TestWeeklyBetaTags: the weekly beta run (.claude/commands/weekly-beta.md)
+// tags v<base>-beta<N> as a prerelease and Michael installs it from the app
+// on the pre-release channel; the stable release later goes on the same
+// base. Each step must read as an update, and stable users must not be
+// offered a beta.
+func TestWeeklyBetaTags(t *testing.T) {
+	steps := []string{"v5.0.1", "v5.0.2-beta1", "v5.0.2-beta2", "v5.0.2-beta10", "v5.0.2"}
+	for i := 1; i < len(steps); i++ {
+		if !isNewer(steps[i], steps[i-1]) {
+			t.Errorf("%s is not newer than %s", steps[i], steps[i-1])
+		}
+	}
+
+	releases := []githubRelease{
+		{TagName: "v5.0.2-beta1", Prerelease: true},
+		{TagName: "v5.0.1"},
+		{TagName: "v0.0.0-main", Prerelease: true},
+	}
+	if got := bestRelease(releases, "stable"); got == nil || got.TagName != "v5.0.1" {
+		t.Errorf("stable channel: best = %v, want v5.0.1", got)
+	}
+	if got := bestRelease(releases, "pre-release"); got == nil || got.TagName != "v5.0.2-beta1" {
+		t.Errorf("pre-release channel: best = %v, want v5.0.2-beta1", got)
+	}
+}
+
+// TestAutoChannelFromV5IsStable: from 5.0 on, betas come weekly and
+// unattended. On the default ("auto") channel they must not keep anyone on
+// them: a 5.x beta installed once resolves to stable, so its user gets the
+// next stable release, not every next beta. Pre-release stays one explicit
+// setting away. Every 4.x release was a pre-release, so there "auto" still
+// means pre-release — and so do dev builds (0.0.0-…).
+func TestAutoChannelFromV5IsStable(t *testing.T) {
+	srv := serveGitHubReleases(t, nil)
+	cases := []struct {
+		version, setting, want string
+	}{
+		{"5.0.2-beta1", "", "stable"},
+		{"5.0.1", "", "stable"},
+		{"5.1.0-rc1", "", "stable"},
+		{"4.9.0-beta", "", "pre-release"},
+		{"0.0.0-main+6ab7e4e", "", "pre-release"},
+		{"5.0.1", "pre-release", "pre-release"},
+		{"5.0.2-beta1", "stable", "stable"},
+	}
+	for _, c := range cases {
+		s := newTestServiceWithChannel(c.version, c.setting, srv)
+		if got := s.resolveChannel(); got != c.want {
+			t.Errorf("version %s, setting %q: channel %q, want %q", c.version, c.setting, got, c.want)
+		}
+	}
+}

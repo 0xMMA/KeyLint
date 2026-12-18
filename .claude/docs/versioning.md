@@ -110,6 +110,11 @@ the PR builds at 10 (lowest PR numbers deleted first, never `v0.0.0-main` or the
 build just published), and a daily sweep deletes builds of closed PRs. Newer
 clients read 100.
 
+Weekly betas count against the same 20 as well. Ten PR builds, main and nine
+unpromoted betas push the newest stable out of an old client's window. That
+matters only for those clients set explicitly to stable; promoting a beta
+resets it.
+
 **Never "latest".** Clients up to v4.1.8-alpha and v3.5.0 update from
 `releases/latest/download/latest.json`. Dev prereleases are created and edited
 with `--prerelease --latest=false`; `workflow_guard_test.go` fails if either
@@ -134,6 +139,43 @@ only that job and the cleanup job have `contents: write`, neither runs code from
 the repository, and both run only for this repository's branches.
 
 ---
+
+## Weekly beta
+
+Every Saturday at 00:00 (Berlin) a systemd user timer on Michael's dev machine
+opens a tab in herdr's `keylint` workspace and starts Claude Code there on
+`.claude/commands/weekly-beta.md`, visibly rather than headless. The run merges
+Dependabot's PRs (scheduled for Friday 18:00, so CI is done by then) and fixes
+what is small enough. When main then ships something the newest release or beta
+does not, it tags `v<next>-beta<N>` and publishes it as a **prerelease**.
+Michael installs it from the app, with the update channel in Settings › About
+set to Pre-release.
+
+**Who else gets a beta.** `bestRelease` skips prereleases on the stable
+channel. From 5.0 on, "Auto" means stable (`resolveChannel`, guarded by
+`TestAutoChannelFromV5IsStable`), so a beta reaches only whoever picks
+Pre-release. Two exceptions:
+- **4.x installs on Auto.** Every 4.x was a pre-release, so on Auto these run
+  the pre-release channel, and their binaries can't change. They are offered
+  the newest beta. Once they install it, they are on 5.x and Auto takes them
+  back to stable. One unattended beta per such install is the cost.
+- **Dev builds** (0.0.0-…) on Auto count as pre-release too. The dev
+  channel's "Back to latest release" therefore offers the newest beta.
+
+- **Version.** The base is the last stable with the patch bumped, or the minor
+  when a `feat` commit came in since then. N counts up per base: `-beta1`,
+  `-beta2`, … with no dot, because `parseTrailingInt` reads `beta.2` as 0.
+- **Promotion.** It happens only on Michael's word, in a session he is in:
+  tag the stable `v<base>` on the commit of the beta he names (he tested that
+  one, not a newer main), then `/publish`.
+- **Machine side.** `scripts/weekly-beta/`: `launch.sh` (the herdr part),
+  the timer and service, and `install.sh`. They need lingering and a running
+  herdr server. If herdr is not up when the timer fires, the service retries
+  every 15 minutes for about six hours and sends a herdr notification on each
+  failure. `install.sh` copies `launch.sh` to `~/.local/bin`: re-run it after
+  changing anything there. Check with
+  `systemctl --user list-timers keylint-weekly-beta.timer` and
+  `journalctl --user -u keylint-weekly-beta`.
 
 ## The bundled WebView2 bootstrapper
 

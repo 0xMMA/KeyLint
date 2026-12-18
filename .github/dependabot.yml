@@ -10,6 +10,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
     commit-message:
       prefix: chore(ci)
     groups:
@@ -52,8 +55,9 @@ updates:
 
 
   # Go modules and the frontend's npm packages (roadmap: dependency drift went
-  # unnoticed for five months). Monthly and grouped, so a quiet month costs a
-  # handful of PRs.
+  # unnoticed for five months). Weekly and grouped, on Friday evening, so the
+  # Saturday weekly beta run (.claude/commands/weekly-beta.md) finds the PRs
+  # with CI done; a quiet week costs a handful of PRs, merged by that run.
   #
   # What this does NOT do, so nobody reads more into it:
   # - It does not surface the drift that motivated it. Wails is ignored and
@@ -73,7 +77,10 @@ updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
     commit-message:
       prefix: chore(deps)
     groups:
@@ -99,7 +106,10 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: monthly
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
     # A compromised npm release runs its lifecycle scripts in CI on the day it
     # is proposed; a week's delay lets the registry pull it first. Dependabot
     # extends this to transitive packages only through npm's

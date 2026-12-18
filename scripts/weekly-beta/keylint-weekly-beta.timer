@@ -1,0 +1,10 @@
+[Unit]
+Description=KeyLint weekly beta, Saturdays 00:00 Berlin time
+
+[Timer]
+OnCalendar=Sat *-*-* 00:00:00 Europe/Berlin
+# Machine off at midnight: run at the next start instead.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
