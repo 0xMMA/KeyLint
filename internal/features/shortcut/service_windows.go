@@ -106,14 +106,15 @@ func NewPlatformService() Service {
 	return &windowsService{
 		ch:           make(chan ShortcutEvent, eventBuffer),
 		indepPending: -1,
-		mods:         modState{physical: keyHeld},
+		mods:         modState{held: keyHeld},
 	}
 }
 
-// keyHeld reports whether a key is physically down right now: the high bit
-// of GetAsyncKeyState. Read in the hook when a trigger key goes down, so the
-// foreground window is the one receiving it, not an elevated one whose input
-// the hook never sees.
+// keyHeld reports whether Windows holds a key down right now: the high bit
+// of GetAsyncKeyState. That includes injected input — KeyLint's own Ctrl+C
+// and Ctrl+V among it, see modState. Read in the hook when a trigger key goes
+// down, so the foreground window is the one receiving it, not an elevated one
+// whose input the hook never sees.
 func keyHeld(vk uint16) bool {
 	r, _, _ := getAsyncKeyState.Call(uintptr(vk))
 	return uint16(r)&0x8000 != 0
@@ -227,15 +228,18 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 		return ret
 	}
 
-	// Pass through our own synthetic keypresses (from CopyFromForeground / PasteToForeground).
-	if kb.DwExtraInfo == extraInfoTag {
-		ret, _, _ := callNextHookEx.Call(s.hookH, uintptr(nCode), wParam, lParam)
-		return ret
-	}
-
 	vk := uint16(kb.VKCode)
 	isDown := wParam == wmKeyDown || wParam == wmSysKeyDown
 	isUp := wParam == wmKeyUp || wParam == wmSysKeyUp
+
+	// Pass through our own synthetic keypresses (from CopyFromForeground /
+	// PasteToForeground). A modifier they release may still be under the
+	// user's finger: modState remembers it.
+	if kb.DwExtraInfo == extraInfoTag {
+		s.mods.injected(vk, isUp)
+		ret, _, _ := callNextHookEx.Call(s.hookH, uintptr(nCode), wParam, lParam)
+		return ret
+	}
 
 	// Track modifier state.
 	if _, isMod := s.mods.event(vk, isDown, isUp); isMod {
@@ -263,11 +267,16 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 	s.mu.Unlock()
 
 	// The tracked modifiers can be stale — a key-up sent to an elevated window
-	// never reaches this hook (see modState). Before a trigger key is matched,
-	// read the modifiers actually held.
-	mods := s.mods.mods
-	if isDown && (vk == fixKC.VK || (mode == "independent" && vk == pyrKC.VK)) {
-		mods = s.mods.sync()
+	// never reaches this hook (see modState). A trigger key going down is
+	// matched against the modifiers actually held.
+	triggers := []uint16{fixKC.VK}
+	if mode == "independent" {
+		triggers = append(triggers, pyrKC.VK)
+	}
+	tracked := s.mods.mods
+	mods := s.mods.forKey(vk, isDown, triggers...)
+	if mods != tracked {
+		logger.Info("shortcut: tracked modifiers were stale, resynced", "tracked", tracked, "held", mods)
 	}
 
 	if mode == "independent" {
