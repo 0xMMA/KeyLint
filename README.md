@@ -77,7 +77,7 @@ MIT + Commons Clause, see [LICENSE](LICENSE).
 ### Prerequisites
 
 - Go 1.27+ and Node.js 24 LTS
-- Wails v3 CLI, the same version as the module in `go.mod` (CI's bindings-drift check uses it): `go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25` (the tag matters on Linux only)
+- Wails v3 CLI, the same version as the module in `go.mod` (CI's bindings-drift check uses it): `go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` (the tag matters on Linux only)
 - Install `wails3` and `wire` with Go 1.27 or newer: `go install` builds a tool with the Go version the *tool* declares, so on an older Go they refuse this module ("package requires newer Go version go1.27"). With an older default `go`: `GOTOOLCHAIN=go1.27.1 go install …`
 - Linux: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev`, and build and test with `-tags gtk3` (Wails v3 defaults to GTK4; KeyLint stays on GTK3 for now)
 - Windows cross-compilation from Linux: `sudo apt install gcc-mingw-w64`

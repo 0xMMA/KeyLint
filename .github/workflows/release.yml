@@ -27,6 +27,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -36,17 +40,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # cache-apt-pkgs never refreshes the package lists on GitHub runners (it only
-      # does under `act`), so stale lists 404 on a cache miss — and the action then
-      # caches the empty result. Keep this step.
+      # cache-apt-pkgs v1 never refreshed the package lists on GitHub runners (it
+      # only did under `act`), so stale lists 404'd on a cache miss — and the
+      # action then cached the empty result. v2 refreshes on a miss (its #249);
+      # keep this step until v2 has a track record here.
       - name: Refresh apt package lists
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc
-          version: "1.1"
+          version: "2.0"
 
       # The action above caches whatever it managed to install, including nothing
       # (version 1.0 was cached empty on 2026-10-04). Fail here, at the cause. The save
@@ -57,7 +62,7 @@ jobs:
         run: pkg-config --exists --print-errors gtk+-3.0 webkit2gtk-4.1
 
       - name: Install Wails v3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -103,6 +108,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -112,17 +121,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # cache-apt-pkgs never refreshes the package lists on GitHub runners (it only
-      # does under `act`), so stale lists 404 on a cache miss — and the action then
-      # caches the empty result. Keep this step.
+      # cache-apt-pkgs v1 never refreshed the package lists on GitHub runners (it
+      # only did under `act`), so stale lists 404'd on a cache miss — and the
+      # action then cached the empty result. v2 refreshes on a miss (its #249);
+      # keep this step until v2 has a track record here.
       - name: Refresh apt package lists
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc gcc-mingw-w64
-          version: "1.1"
+          version: "2.0"
 
       # The action above caches whatever it managed to install, including nothing
       # (version 1.0 was cached empty on 2026-10-04). Fail here, at the cause. The save
@@ -133,7 +143,7 @@ jobs:
         run: pkg-config --exists --print-errors gtk+-3.0 webkit2gtk-4.1
 
       - name: Install Wails v3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.25
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -161,19 +171,19 @@ jobs:
             -ldflags="-w -s -H windowsgui -X main.AppVersion=${{ github.ref_name }}" \
             -o bin/KeyLint.exe .
       - name: Install NSIS
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: nsis
-          version: "1.1"
+          version: "2.0"
 
       # The bootstrapper is bundled into the installer end users run, so it is
       # fetched through a script that refuses anything not signed by Microsoft.
       # See .claude/docs/versioning.md.
       - name: Install signature tooling
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: osslsigncode
-          version: "1.0"
+          version: "2.0"
 
       - name: Download and verify the WebView2 bootstrapper
         run: ./scripts/fetch-webview2.sh

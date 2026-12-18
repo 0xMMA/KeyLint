@@ -55,6 +55,7 @@ func newServer(t *testing.T, got *capture, status int, reply string) *httptest.S
 		io.WriteString(w, reply)
 	}))
 	t.Cleanup(srv.Close)
+	forgetEndpoint(t, srv.URL)
 	return srv
 }
 
@@ -597,5 +598,82 @@ func newRawServer(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
+	forgetEndpoint(t, srv.URL)
 	return srv.URL
+}
+
+// forgetEndpoint drops what the package-level caches hold for a base URL —
+// the Anthropic catalogue (every key), the OpenRouter catalogue and its
+// models' refusals — now and when the test ends. Both are keyed by base URL,
+// and a closed httptest server's port can go to the next one, whose test
+// would then read the earlier server's answers (TestTestServersLeaveNoCache).
+// Every test server here calls it; a test on a production endpoint calls it
+// with "", whose keys every such test shares. Registered after the server's
+// Close, so it runs before it.
+func forgetEndpoint(t *testing.T, baseURL string) {
+	t.Helper()
+	orKey := openRouterCatalogueKey(Config{BaseURL: baseURL})
+	anthropicPrefix := resolveBaseURL(baseURL, "") + "\x00"
+	forget := func() {
+		openRouterCatalogueCache.Lock()
+		delete(openRouterCatalogueCache.entries, orKey)
+		for k := range openRouterCatalogueCache.refused {
+			if strings.HasPrefix(k, orKey+"\x00") {
+				delete(openRouterCatalogueCache.refused, k)
+			}
+		}
+		openRouterCatalogueCache.Unlock()
+		catalogueCache.Lock()
+		for k := range catalogueCache.entries {
+			if strings.HasPrefix(k, anthropicPrefix) {
+				delete(catalogueCache.entries, k)
+			}
+		}
+		catalogueCache.Unlock()
+	}
+	forget()
+	t.Cleanup(forget)
+}
+
+// TestTestServersLeaveNoCache: what a test server's answers put in the
+// package-level caches must not outlive it. Both catalogue caches are keyed by
+// base URL, and the next httptest server can be handed the same port: a later
+// test's fake then read an earlier fake's catalogue, and
+// TestListModelsOpenRouterStates failed by scheduling (CI, 2026-12-01).
+func TestTestServersLeaveNoCache(t *testing.T) {
+	var orKey, anthropicURL string
+	t.Run("an OpenRouter fake that listed and saw a refusal", func(t *testing.T) {
+		f := newFakeOpenRouter(t, orCatalogue)
+		cfg := Config{BaseURL: f.baseURL}
+		orKey = openRouterCatalogueKey(cfg)
+		if _, err := ListModels(context.Background(), ProviderOpenRouter, cfg); err != nil {
+			t.Fatalf("ListModels: %v", err)
+		}
+		rememberOpenRouterRefusal(cfg, "vendor/picky")
+	})
+	t.Run("an Anthropic fake that listed", func(t *testing.T) {
+		f := newFakeAnthropic(t, liveListing)
+		anthropicURL = f.baseURL
+		if _, err := ListModels(context.Background(), ProviderClaude, Config{APIKey: "sk-ant-test", BaseURL: f.baseURL}); err != nil {
+			t.Fatalf("ListModels: %v", err)
+		}
+	})
+
+	openRouterCatalogueCache.Lock()
+	if _, found := openRouterCatalogueCache.entries[orKey]; found {
+		t.Errorf("the OpenRouter catalogue cached for %s outlived its server", orKey)
+	}
+	for k := range openRouterCatalogueCache.refused {
+		if strings.HasPrefix(k, orKey+"\x00") {
+			t.Errorf("the refusal %q outlived its server", k)
+		}
+	}
+	openRouterCatalogueCache.Unlock()
+	catalogueCache.Lock()
+	for k := range catalogueCache.entries {
+		if strings.HasPrefix(k, anthropicURL+"\x00") {
+			t.Errorf("the Anthropic catalogue cached for %s outlived its server", anthropicURL)
+		}
+	}
+	catalogueCache.Unlock()
 }

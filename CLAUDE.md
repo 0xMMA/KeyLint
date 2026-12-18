@@ -2,7 +2,7 @@
 
 ## What (The Map)
 
-**Stack:** Go 1.27 + Wails v3 (beta.25) + Wire DI | Angular v22 + Angular CDK + own UI components (`frontend/src/app/shared/ui`) + Tailwind v4 (utilities, `--kl-*` tokens) + Vitest
+**Stack:** Go 1.27 + Wails v3 (v3.1.0) + Wire DI | Angular v22 + Angular CDK + own UI components (`frontend/src/app/shared/ui`) + Tailwind v4 (utilities, `--kl-*` tokens) + Vitest
 
 **Key directories:**
 - `main.go` — Wails entry point, service registration, event loop
@@ -161,7 +161,7 @@ KeyLint is a desktop app that fixes/enhances clipboard text via AI (OpenAI, Anth
 
 **Dark mode / UI components / styling / state:** → See `.claude/rules/architecture.md` for dark mode, the shared UI primitives, tokens and Tailwind, and navigation state patterns.
 
-**Environment setup:** Linux needs `libgtk-3-dev libwebkit2gtk-4.1-dev` and **`-tags gtk3` on every Linux `go build`/`go test`/`go vet` and on `go install …/wails3`** — Wails v3 defaults to GTK4 + WebKitGTK 6.0 since alpha.93, and KeyLint deliberately stays on GTK3 (the Taskfile and CI pass the tag; see `docs/roadmap.md` E4 for the decision due before Wails v3.1 removes GTK3). The tag is ignored on Windows. `go env -w GOFLAGS=-tags=gtk3` saves typing, but an explicit `-tags` (e.g. `-tags eval`) replaces it, so write `-tags eval,gtk3` there. `.env` is optional: the app never reads it, E2E needs no key since #87 (`playwright.config.ts` still loads the file, but its only reader, `silent-fix.spec.ts`, is skipped), and the eval suites run through the Claude Code CLI without one. Copy `.env.example` → `.env` only to run an eval against the API (`--provider claude` / `EVAL_JUDGE_PROVIDER=claude`).
+**Environment setup:** Linux needs `libgtk-3-dev libwebkit2gtk-4.1-dev` and **`-tags gtk3` on every Linux `go build`/`go test`/`go vet` and on `go install …/wails3`** — Wails v3 defaults to GTK4 + WebKitGTK 6.0 since alpha.93, and KeyLint deliberately stays on GTK3 (the Taskfile and CI pass the tag; see `docs/roadmap.md` E4 for the decision due before a Wails release drops GTK3 — v3.1.0 still has it). The tag is ignored on Windows. `go env -w GOFLAGS=-tags=gtk3` saves typing, but an explicit `-tags` (e.g. `-tags eval`) replaces it, so write `-tags eval,gtk3` there. `.env` is optional: the app never reads it, E2E needs no key since #87 (`playwright.config.ts` still loads the file, but its only reader, `silent-fix.spec.ts`, is skipped), and the eval suites run through the Claude Code CLI without one. Copy `.env.example` → `.env` only to run an eval against the API (`--provider claude` / `EVAL_JUDGE_PROVIDER=claude`).
 
 **Releasing:** → See `.claude/docs/versioning.md` and `.claude/rules/workflows.md`.
 
