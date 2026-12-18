@@ -89,19 +89,36 @@ func TestModStateWithoutKeyboardKeepsTracking(t *testing.T) {
 	}
 }
 
-// sendCopy is what CopyFromForeground (and SendPaste, with V) sends: Shift
-// and Alt up, Ctrl down, C, Ctrl up — all tagged as KeyLint's own. Windows'
-// key state follows it, so Ctrl reads as up afterwards whatever the user
-// holds. vkCtrl is the code the hook is handed for Ctrl.
+// inject runs one key event of KeyLint's own through m as the hook sees it —
+// before Windows updates that key's state — and then updates the fake key
+// state as Windows does. A generic modifier code moves the left key (no
+// extended flag on KeyLint's input).
+func inject(m *modState, kb fakeKeyboard, vk uint16, up bool) {
+	m.injected(vk, !up, up)
+	key := vk
+	switch vk {
+	case vkShift:
+		key = vkLShift
+	case vkControl:
+		key = vkLControl
+	case vkMenu:
+		key = vkLMenu
+	}
+	kb[key] = !up
+}
+
+// sendCopy is what CopyFromForeground sends (SendPaste and so Send back the
+// same, with V): Shift and Alt up, Ctrl down, C, Ctrl up — all tagged as
+// KeyLint's own. Windows' key state follows it, so Ctrl reads as up
+// afterwards whatever the user holds. vkCtrl is the code the hook is handed
+// for Ctrl.
 func sendCopy(m *modState, kb fakeKeyboard, vkCtrl uint16) {
-	m.injected(vkShift, true)
-	m.injected(vkMenu, true)
-	m.injected(vkCtrl, false)
-	m.injected(0x43 /* C */, false)
-	m.injected(0x43, true)
-	m.injected(vkCtrl, true)
-	kb[vkLShift], kb[vkRShift], kb[vkLMenu], kb[vkRMenu] = false, false, false, false
-	kb[vkLControl] = false
+	inject(m, kb, vkShift, true)
+	inject(m, kb, vkMenu, true)
+	inject(m, kb, vkCtrl, false)
+	inject(m, kb, 0x43 /* C */, false)
+	inject(m, kb, 0x43, true)
+	inject(m, kb, vkCtrl, true)
 }
 
 // TestModStateKeepsCtrlKeyLintReleased: the default shortcut is a double tap
@@ -128,6 +145,9 @@ func TestModStateKeepsCtrlKeyLintReleased(t *testing.T) {
 			}
 
 			sendCopy(&m, kb, c.vkCtrl) // the timer fired the fix
+			if kb[vkLControl] {
+				t.Fatal("the fake keyboard should read Ctrl up after KeyLint's copy")
+			}
 
 			if got := m.forKey(0x47, true, 0x47); got != ModCtrl {
 				t.Errorf("second G with Ctrl still held: forKey = %v, want Ctrl", got)
@@ -136,12 +156,69 @@ func TestModStateKeepsCtrlKeyLintReleased(t *testing.T) {
 	}
 }
 
+// TestModStateKeepsShiftKeyLintReleased: with a Ctrl+Shift combo KeyLint's
+// copy releases a Shift the user holds too.
+func TestModStateKeepsShiftKeyLintReleased(t *testing.T) {
+	kb := fakeKeyboard{vkLControl: true, vkRShift: true}
+	m := modState{held: kb.down}
+	m.event(vkLControl, true, false)
+	m.event(vkRShift, true, false)
+	sendCopy(&m, kb, vkControl)
+	kb[vkRShift] = false // Windows' generic Shift-up: say it took the right one too
+	if got := m.forKey(0x47, true, 0x47); got != ModCtrl|ModShift {
+		t.Errorf("forKey = %v, want Ctrl+Shift", got)
+	}
+}
+
+// TestModStateKeepsCtrlAcrossCopyAndPaste: the user holds Ctrl from the
+// shortcut through the fix — KeyLint's copy, then its paste. The paste starts
+// with Windows already reading Ctrl as up (the copy released it), so only
+// what KeyLint remembered says the user still holds it.
+func TestModStateKeepsCtrlAcrossCopyAndPaste(t *testing.T) {
+	kb := fakeKeyboard{vkLControl: true}
+	m := modState{held: kb.down}
+	m.event(vkLControl, true, false)
+	sendCopy(&m, kb, vkControl) // copy
+	sendCopy(&m, kb, vkControl) // paste
+	if got := m.forKey(0x47, true, 0x47); got != ModCtrl {
+		t.Errorf("G after the paste, Ctrl still held: forKey = %v, want Ctrl", got)
+	}
+}
+
+// TestModStateSendBackOverStaleState: Send back pastes with no trigger key
+// before it, so the tracked state may still be stale — here Ctrl and Shift
+// from Ctrl+Shift+Esc, their key-ups lost to Task Manager. KeyLint's own
+// release of a modifier the user does not hold must not pin it: Ctrl+G
+// afterwards is Ctrl+G, not Ctrl+Shift+G.
+func TestModStateSendBackOverStaleState(t *testing.T) {
+	kb := fakeKeyboard{}
+	m := modState{held: kb.down}
+	m.event(vkLControl, true, false)
+	m.event(vkLShift, true, false) // both ups lost
+
+	sendCopy(&m, kb, vkControl) // Send back's paste, mouse only
+	if m.mods != 0 || m.own != 0 {
+		t.Errorf("after the paste: tracked = %v, own = %v, want none — nothing is held", m.mods, m.own)
+	}
+
+	kb[vkLControl] = true
+	m.event(vkLControl, true, false)
+	if got := m.forKey(0x47, true, 0x47); got != ModCtrl {
+		t.Errorf("Ctrl+G: forKey = %v, want Ctrl", got)
+	}
+	// And a plain G is a plain G.
+	kb[vkLControl] = false
+	m.event(vkLControl, false, true)
+	if got := m.forKey(0x47, true, 0x47); got != 0 {
+		t.Errorf("plain G: forKey = %v, want none", got)
+	}
+}
+
 // TestModStateUserReleaseEndsKeyLintsHold: once the user's own event for the
 // modifier arrives, Windows' key state is right again and wins.
 func TestModStateUserReleaseEndsKeyLintsHold(t *testing.T) {
-	kb := fakeKeyboard{}
+	kb := fakeKeyboard{vkLControl: true}
 	m := modState{held: kb.down}
-	kb[vkLControl] = true
 	m.event(vkLControl, true, false)
 	sendCopy(&m, kb, vkControl)
 
@@ -158,17 +235,25 @@ func TestModStateUserReleaseEndsKeyLintsHold(t *testing.T) {
 	}
 }
 
-// TestModStateKeepsOnlyWhatTheUserHolds: KeyLint's copy releases Shift and
-// Alt whether or not the user holds them. Only a modifier the user holds is
-// kept — anything more would be a stale modifier of KeyLint's own making.
-func TestModStateKeepsOnlyWhatTheUserHolds(t *testing.T) {
+// TestModStateQuickTapThenCopy: the user let go of Ctrl before KeyLint's copy
+// (a quick tap). KeyLint's own Ctrl press and release must not leave a Ctrl
+// behind.
+func TestModStateQuickTapThenCopy(t *testing.T) {
 	kb := fakeKeyboard{}
 	m := modState{held: kb.down}
-	kb[vkLControl] = true
-	m.event(vkLControl, true, false)
 	sendCopy(&m, kb, vkControl)
-	if got := m.sync(); got != ModCtrl {
-		t.Errorf("sync() = %v, want Ctrl alone — Shift and Alt were never held", got)
+	if got := m.forKey(0x47, true, 0x47); got != 0 {
+		t.Errorf("plain G after the copy: forKey = %v, want none", got)
+	}
+}
+
+// TestModifierString: the log line names the modifiers.
+func TestModifierString(t *testing.T) {
+	if got := (ModCtrl | ModShift).String(); got != "Ctrl+Shift" {
+		t.Errorf("String() = %q", got)
+	}
+	if got := Modifier(0).String(); got != "none" {
+		t.Errorf("String() = %q", got)
 	}
 }
 

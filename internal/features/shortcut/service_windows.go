@@ -236,7 +236,7 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 	// PasteToForeground). A modifier they release may still be under the
 	// user's finger: modState remembers it.
 	if kb.DwExtraInfo == extraInfoTag {
-		s.mods.injected(vk, isUp)
+		s.mods.injected(vk, isDown, isUp)
 		ret, _, _ := callNextHookEx.Call(s.hookH, uintptr(nCode), wParam, lParam)
 		return ret
 	}
@@ -275,8 +275,11 @@ func (s *windowsService) hookCallback(nCode int, wParam uintptr, lParam uintptr)
 	}
 	tracked := s.mods.mods
 	mods := s.mods.forKey(vk, isDown, triggers...)
-	if mods != tracked {
-		logger.Info("shortcut: tracked modifiers were stale, resynced", "tracked", tracked, "held", mods)
+	if mods != tracked || mods&s.mods.own != 0 {
+		// A resync that changed the state, or a modifier kept because KeyLint's
+		// own input released it under the user's finger: both are the cases
+		// Windows' key state alone would get wrong.
+		logger.Info("shortcut: modifiers resynced", "tracked", tracked, "matched", mods, "kept_for_own_input", mods&s.mods.own)
 	}
 
 	if mode == "independent" {
