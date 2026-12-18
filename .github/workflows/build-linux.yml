@@ -229,9 +229,9 @@ jobs:
           if-no-files-found: ignore
 
   # Known vulnerabilities that KeyLint's code can actually reach, in the
-  # Windows build it ships (Linux is dev-only), with the latest Go 1.27 patch
-  # the builds use too (check-latest) — so a stdlib fix Go has not released
-  # yet shows here.
+  # Windows build it ships (Linux is dev-only), with the same Go as the builds
+  # (the latest 1.27 patch, check-latest) — so it reports what ships,
+  # standard library included.
   # Dependabot moves direct Go dependencies only; an indirect one with an
   # advisory (aws eventstream, GO-2026-5764, was reachable through Bedrock
   # until 2026-12) surfaced nowhere before this job. Red means a reachable
