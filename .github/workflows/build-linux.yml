@@ -72,6 +72,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -225,8 +229,9 @@ jobs:
           if-no-files-found: ignore
 
   # Known vulnerabilities that KeyLint's code can actually reach, in the
-  # Windows build it ships (Linux is dev-only), with the same Go the builds
-  # use — so a stdlib fix the runner does not have yet shows here too.
+  # Windows build it ships (Linux is dev-only), with the same Go as the builds
+  # (the latest 1.27 patch, check-latest) — so it reports what ships,
+  # standard library included.
   # Dependabot moves direct Go dependencies only; an indirect one with an
   # advisory (aws eventstream, GO-2026-5764, was reachable through Bedrock
   # until 2026-12) surfaced nowhere before this job. Red means a reachable
@@ -242,6 +247,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Install govulncheck
@@ -273,6 +282,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -357,6 +370,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js

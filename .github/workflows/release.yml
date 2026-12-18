@@ -27,6 +27,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -104,6 +108,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
