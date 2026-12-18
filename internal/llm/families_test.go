@@ -80,7 +80,9 @@ func newFakeAnthropic(t *testing.T, listing string) *fakeAnthropic {
 
 func (f *fakeAnthropic) client(apiKey string) Client {
 	// A key per test keeps the package-level catalogue cache from carrying an
-	// answer from one test into the next; the base URL differs anyway.
+	// answer from one test into the next. The base URL alone does not: a closed
+	// server's port can go to the next one, which is why every test server
+	// forgets its endpoint (forgetEndpoint).
 	return newAnthropic(Config{APIKey: apiKey, BaseURL: f.baseURL})
 }
 

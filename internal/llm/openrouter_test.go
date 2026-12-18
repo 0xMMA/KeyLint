@@ -111,7 +111,6 @@ func newFakeOpenRouter(t *testing.T, catalogue string) *fakeOpenRouter {
 		model, _ := body["model"].(string)
 		_, _ = io.WriteString(w, strings.ReplaceAll(reply, "%MODEL%", model))
 	})
-	forgetOpenRouterEndpoint(t, f.baseURL)
 	return f
 }
 
@@ -337,7 +336,7 @@ func TestOpenRouterProductionEndpoint(t *testing.T) {
 	t.Setenv("OPENAI_BASE_URL", "http://redirected.invalid")
 
 	// The production cache entry belongs to this test alone.
-	forgetOpenRouterEndpoint(t, "")
+	forgetEndpoint(t, "")
 	chat := &urlTransport{body: `{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}`}
 	c := newOpenRouter(Config{APIKey: "sk-or-test", HTTPClient: &http.Client{Transport: chat}})
 	if _, err := c.Complete(context.Background(), Request{Model: "anthropic/claude-sonnet-5.5", User: "x"}); err != nil {
@@ -347,29 +346,6 @@ func TestOpenRouterProductionEndpoint(t *testing.T) {
 	if strings.Join(chat.urls, " ") != strings.Join(want, " ") {
 		t.Errorf("requests went to %v, want %v", chat.urls, want)
 	}
-}
-
-// forgetOpenRouterEndpoint drops what the package-level cache holds for an
-// endpoint — its catalogue and its models' refusals — now and when the test
-// ends. Every fake calls it: the cache is keyed by base URL, and a closed
-// httptest server's port can go to the next one (TestOpenRouterFakeLeavesNoCache).
-// A test on the production endpoint, whose key every such test shares, calls
-// it with "".
-func forgetOpenRouterEndpoint(t *testing.T, baseURL string) {
-	t.Helper()
-	key := openRouterCatalogueKey(Config{BaseURL: baseURL})
-	forget := func() {
-		openRouterCatalogueCache.Lock()
-		defer openRouterCatalogueCache.Unlock()
-		delete(openRouterCatalogueCache.entries, key)
-		for k := range openRouterCatalogueCache.refused {
-			if strings.HasPrefix(k, key+"\x00") {
-				delete(openRouterCatalogueCache.refused, k)
-			}
-		}
-	}
-	forget()
-	t.Cleanup(forget)
 }
 
 // TestOpenRouterReasoningFollowsTheCatalogue: OpenRouter takes reasoning as
@@ -652,35 +628,6 @@ func TestListModelsOpenRouterReadsThePublicCatalogue(t *testing.T) {
 	}
 	if f.listed != 1 {
 		t.Errorf("listed %d times, want the settings listing to serve the completion", f.listed)
-	}
-}
-
-// TestOpenRouterFakeLeavesNoCache: what a fake put in the package-level cache
-// must not outlive it. The cache is keyed by base URL, and the next httptest
-// server can be handed the same port: a later test's fake then read an earlier
-// fake's catalogue, and TestListModelsOpenRouterStates failed by scheduling
-// (CI, 2026-12-01).
-func TestOpenRouterFakeLeavesNoCache(t *testing.T) {
-	var key string
-	t.Run("a fake that listed and saw a refusal", func(t *testing.T) {
-		f := newFakeOpenRouter(t, orCatalogue)
-		cfg := Config{BaseURL: f.baseURL}
-		key = openRouterCatalogueKey(cfg)
-		if _, err := ListModels(context.Background(), ProviderOpenRouter, cfg); err != nil {
-			t.Fatalf("ListModels: %v", err)
-		}
-		rememberOpenRouterRefusal(cfg, "vendor/picky")
-	})
-
-	openRouterCatalogueCache.Lock()
-	defer openRouterCatalogueCache.Unlock()
-	if _, found := openRouterCatalogueCache.entries[key]; found {
-		t.Errorf("the catalogue cached for %s outlived its server", key)
-	}
-	for k := range openRouterCatalogueCache.refused {
-		if strings.HasPrefix(k, key+"\x00") {
-			t.Errorf("the refusal %q outlived its server", k)
-		}
 	}
 }
 
