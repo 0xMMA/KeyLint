@@ -10,6 +10,10 @@
 # itself, e.g. "Reply OK and nothing else.").
 set -euo pipefail
 
+# The user manager's PATH after a reboot is /etc/environment's, without
+# ~/.local/bin (herdr, claude).
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+
 REPO=/home/dev/projects/keylint
 WORKSPACE_LABEL=keylint
 today=$(TZ=Europe/Berlin date +%F)
@@ -18,7 +22,16 @@ prompt=${KEYLINT_WEEKLY_PROMPT:-"Weekly beta run, started by the Saturday timer.
 
 log() { printf '%s %s\n' "$(date -Is)" "$*" >&2; }
 
+# Tells Michael in herdr when a start fails (herdr itself may be what is down).
+fail() {
+  log "$1"
+  herdr notification show "KeyLint weekly beta" --body "$1 — the timer retries every 15 min" \
+    --sound request >/dev/null 2>&1 || true
+  exit 1
+}
+
 # A retry after a run that already started must not start a second one.
+herdr agent list >/dev/null 2>&1 || fail "herdr is not running"
 if herdr agent list | jq -e --arg n "$name" '.result.agents[] | select(.name == $n)' >/dev/null; then
   log "agent $name already running, nothing to do"
   exit 0
@@ -48,10 +61,14 @@ for _ in 1 2 3 4 5 6; do
   sleep 5
 done
 if [[ -z $started ]]; then
-  log "claude did not start in $pane; closing the tab for the next retry"
   herdr tab close "$tab" >/dev/null || true
-  exit 1
+  fail "Claude did not start in a new tab"
 fi
 
-herdr agent prompt "$name" "$prompt" >/dev/null
+# A failed prompt must not leave an idle agent behind: the retry would find
+# its name and take the week as done.
+if ! herdr agent prompt "$name" "$prompt" >/dev/null; then
+  herdr tab close "$tab" >/dev/null || true
+  fail "the run's prompt did not reach Claude"
+fi
 log "prompted $name"

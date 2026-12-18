@@ -300,3 +300,30 @@ func TestWeeklyBetaTags(t *testing.T) {
 		t.Errorf("pre-release channel: best = %v, want v5.0.2-beta1", got)
 	}
 }
+
+// TestAutoChannelFromV5IsStable: from 5.0 on, betas come weekly and
+// unattended. On the default ("auto") channel they must not keep anyone on
+// them: a 5.x beta installed once resolves to stable, so its user gets the
+// next stable release, not every next beta. Pre-release stays one explicit
+// setting away. Every 4.x release was a pre-release, so there "auto" still
+// means pre-release — and so do dev builds (0.0.0-…).
+func TestAutoChannelFromV5IsStable(t *testing.T) {
+	srv := serveGitHubReleases(t, nil)
+	cases := []struct {
+		version, setting, want string
+	}{
+		{"5.0.2-beta1", "", "stable"},
+		{"5.0.1", "", "stable"},
+		{"5.1.0-rc1", "", "stable"},
+		{"4.9.0-beta", "", "pre-release"},
+		{"0.0.0-main+6ab7e4e", "", "pre-release"},
+		{"5.0.1", "pre-release", "pre-release"},
+		{"5.0.2-beta1", "stable", "stable"},
+	}
+	for _, c := range cases {
+		s := newTestServiceWithChannel(c.version, c.setting, srv)
+		if got := s.resolveChannel(); got != c.want {
+			t.Errorf("version %s, setting %q: channel %q, want %q", c.version, c.setting, got, c.want)
+		}
+	}
+}
