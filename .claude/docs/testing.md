@@ -15,7 +15,7 @@ Runner: `@angular/build:unit-test` with `runner: vitest` (configured in `angular
 
 **`@switch` navigation tests:** click the real inner `<button>` element (`kl-button` wraps it; the testid sits on the host), not the `kl-button` host. Directly mutating `component.step` won't trigger Angular change detection the same way.
 
-**No jsdom stubs needed for the UI primitives:** KeyLint's own components (`shared/ui`) use neither `ResizeObserver` nor `matchMedia`. The stubs the suite used to carry were for PrimeNG's tabs and overlays and went with it (E11). CDK overlays render on `<body>`: query `document`, and empty `.cdk-overlay-container` in `afterEach`.
+**No jsdom stubs needed for the UI primitives:** KeyLint's own components (`shared/ui`) do not use `matchMedia`, and `kl-tabs` uses `ResizeObserver` only where one exists (jsdom has none, see `.claude/rules/testing.md`). The stubs the suite used to carry were for PrimeNG's tabs and overlays and went with it (E11). CDK overlays render on `<body>`: query `document`, and empty `.cdk-overlay-container` in `afterEach`.
 
 **DOM-first testing principle:** assert on what the user sees, not internal TypeScript state. Use `data-testid` attributes. Example: `el.querySelector('[data-testid="fix-output"]')?.value`.
 

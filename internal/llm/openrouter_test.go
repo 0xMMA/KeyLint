@@ -336,7 +336,7 @@ func TestOpenRouterProductionEndpoint(t *testing.T) {
 	t.Setenv("OPENAI_BASE_URL", "http://redirected.invalid")
 
 	// The production cache entry belongs to this test alone.
-	resetOpenRouterCatalogueCache(t)
+	forgetEndpoint(t, "")
 	chat := &urlTransport{body: `{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}`}
 	c := newOpenRouter(Config{APIKey: "sk-or-test", HTTPClient: &http.Client{Transport: chat}})
 	if _, err := c.Complete(context.Background(), Request{Model: "anthropic/claude-sonnet-5.5", User: "x"}); err != nil {
@@ -346,19 +346,6 @@ func TestOpenRouterProductionEndpoint(t *testing.T) {
 	if strings.Join(chat.urls, " ") != strings.Join(want, " ") {
 		t.Errorf("requests went to %v, want %v", chat.urls, want)
 	}
-}
-
-// resetOpenRouterCatalogueCache empties the catalogue cache for a test that
-// uses the production endpoint, whose key every such test shares.
-func resetOpenRouterCatalogueCache(t *testing.T) {
-	t.Helper()
-	clear := func() {
-		openRouterCatalogueCache.Lock()
-		delete(openRouterCatalogueCache.entries, defaultOpenRouterBaseURL)
-		openRouterCatalogueCache.Unlock()
-	}
-	clear()
-	t.Cleanup(clear)
 }
 
 // TestOpenRouterReasoningFollowsTheCatalogue: OpenRouter takes reasoning as

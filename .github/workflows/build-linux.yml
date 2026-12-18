@@ -72,6 +72,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -81,17 +85,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # cache-apt-pkgs never refreshes the package lists on GitHub runners (it only
-      # does under `act`), so stale lists 404 on a cache miss — and the action then
-      # caches the empty result. Keep this step.
+      # cache-apt-pkgs v1 never refreshed the package lists on GitHub runners (it
+      # only did under `act`), so stale lists 404'd on a cache miss — and the
+      # action then cached the empty result. v2 refreshes on a miss (its #249);
+      # keep this step until v2 has a track record here.
       - name: Refresh apt package lists
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc
-          version: "1.1"
+          version: "2.0"
 
       # The action above caches whatever it managed to install, including nothing
       # (version 1.0 was cached empty on 2026-10-04). Fail here, at the cause. The save
@@ -223,6 +228,44 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  # Known vulnerabilities that KeyLint's code can actually reach, in the
+  # Windows build it ships (Linux is dev-only), with the same Go as the builds
+  # (the latest 1.27 patch, check-latest) — so it reports what ships,
+  # standard library included.
+  # Dependabot moves direct Go dependencies only; an indirect one with an
+  # advisory (aws eventstream, GO-2026-5764, was reachable through Bedrock
+  # until 2026-12) surfaced nowhere before this job. Red means a reachable
+  # call path, not a merely present module. Its own job, needed by nothing:
+  # a new advisory turns it red on every PR without stopping the builds or
+  # the dev channel.
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      # main.go embeds frontend/dist; the scan needs the package to load, not
+      # a built frontend.
+      - name: Placeholder for the embedded frontend
+        run: mkdir -p frontend/dist && touch frontend/dist/.placeholder
+
+      - name: govulncheck (Windows build)
+        env:
+          GOOS: windows
+        run: govulncheck ./...
+
   build-linux:
     needs: test
     runs-on: ubuntu-latest
@@ -239,6 +282,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -248,17 +295,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # cache-apt-pkgs never refreshes the package lists on GitHub runners (it only
-      # does under `act`), so stale lists 404 on a cache miss — and the action then
-      # caches the empty result. Keep this step.
+      # cache-apt-pkgs v1 never refreshed the package lists on GitHub runners (it
+      # only did under `act`), so stale lists 404'd on a cache miss — and the
+      # action then cached the empty result. v2 refreshes on a miss (its #249);
+      # keep this step until v2 has a track record here.
       - name: Refresh apt package lists
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc
-          version: "1.1"
+          version: "2.0"
 
       # The action above caches whatever it managed to install, including nothing
       # (version 1.0 was cached empty on 2026-10-04). Fail here, at the cause. The save
@@ -322,6 +370,10 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # The runner images cache different 1.27 patches (seen 2026-12-18:
+          # 1.27.4 and 1.27.5 in one run), so without this the Go a binary is
+          # built with, and the stdlib fixes it carries, depends on the runner.
+          check-latest: true
           cache: true
 
       - name: Set up Node.js
@@ -331,17 +383,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # cache-apt-pkgs never refreshes the package lists on GitHub runners (it only
-      # does under `act`), so stale lists 404 on a cache miss — and the action then
-      # caches the empty result. Keep this step.
+      # cache-apt-pkgs v1 never refreshed the package lists on GitHub runners (it
+      # only did under `act`), so stale lists 404'd on a cache miss — and the
+      # action then cached the empty result. v2 refreshes on a miss (its #249);
+      # keep this step until v2 has a track record here.
       - name: Refresh apt package lists
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc gcc-mingw-w64
-          version: "1.1"
+          version: "2.0"
 
       # The action above caches whatever it managed to install, including nothing
       # (version 1.0 was cached empty on 2026-10-04). Fail here, at the cause. The save
@@ -382,19 +435,19 @@ jobs:
             -ldflags="-w -s -H windowsgui -X main.AppVersion=${VERSION}" \
             -o bin/KeyLint.exe .
       - name: Install NSIS
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: nsis
-          version: "1.1"
+          version: "2.0"
 
       # The bootstrapper is bundled into the installer end users run, so it is
       # fetched through a script that refuses anything not signed by Microsoft.
       # See .claude/docs/versioning.md.
       - name: Install signature tooling
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: osslsigncode
-          version: "1.0"
+          version: "2.0"
 
       - name: Download and verify the WebView2 bootstrapper
         run: ./scripts/fetch-webview2.sh

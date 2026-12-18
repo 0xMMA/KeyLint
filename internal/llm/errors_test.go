@@ -55,6 +55,7 @@ func hangingServer(t *testing.T, hits *atomic.Int32) string {
 		}
 	}))
 	t.Cleanup(func() { close(release); srv.Close() })
+	forgetEndpoint(t, srv.URL)
 	return srv.URL
 }
 

@@ -47,6 +47,7 @@ func TestRateLimitWaitedOutPastTheDeadline(t *testing.T) {
 		io.WriteString(w, `{"type":"error","error":{"type":"rate_limit_error","message":"x"}}`)
 	}))
 	t.Cleanup(srv.Close)
+	forgetEndpoint(t, srv.URL)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
