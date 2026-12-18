@@ -41,6 +41,7 @@ Then go to **GitHub → Releases** and publish the draft once the workflow compl
 
 **`build-linux.yml`** (PR + push to main):
 - Runs frontend tests (Vitest) + Go tests
+- `vulncheck`: govulncheck on the Windows build; red only for a vulnerability KeyLint's code can reach, and needed by no other job, so it never stops a build or the dev channel
 - Builds Linux binary + Windows binary + NSIS installer as artifacts
 - PR artifacts auto-expire after 3 days
 - Same-repo PRs (not Dependabot) and pushes to main also publish a **dev-channel
