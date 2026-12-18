@@ -13,9 +13,10 @@
 
 ## jsdom Polyfills
 
-jsdom 30 still defines none of `matchMedia`, `ResizeObserver` or
-`IntersectionObserver` — verified against the library and in a spec run on its
-own.
+jsdom 31.1 defines `matchMedia` (new in 31.1) and still defines neither
+`ResizeObserver` nor `IntersectionObserver` — verified against the library and
+in a spec run on its own (2026-12-18). Its `matchMedia` answers as a light
+screen: `(prefers-color-scheme: light)` matches, `dark` does not.
 
 No spec needs a stub today. The ones the suite carried were for PrimeNG's tabs
 (`ResizeObserver`) and overlays (`matchMedia`) and went with it in E11. KeyLint's
