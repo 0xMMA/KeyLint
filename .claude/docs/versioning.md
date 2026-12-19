@@ -167,7 +167,8 @@ Pre-release. Two exceptions:
   `-beta2`, … with no dot, because `parseTrailingInt` reads `beta.2` as 0.
 - **Promotion.** It happens only on Michael's word, in a session he is in,
   the weekly run's tab included: his saying he tested a beta and it is fine
-  is that word. Tag the stable `v<base>` on the commit of the beta he names
+  is that word. In the weekly tab an OK on a PR build counts too (merge, beta,
+  stable; see the runbook). Tag the stable `v<base>` on the commit of the beta he names
   (he tested that one, not a newer main), then `/publish`.
 - **Machine side.** `scripts/weekly-beta/`: `launch.sh` (the herdr part),
   the timer and service, and `install.sh`. They need lingering and a running
