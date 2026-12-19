@@ -7,14 +7,17 @@ disable-model-invocation: true
 
 **Standing instruction (Michael, 2026-12-18):** every Saturday, resolve open
 Dependabot PRs and similar upkeep, then publish a beta that he installs from
-the app (his update channel is Pre-release). He says later which beta
-becomes a release. That promotion is never part of this run.
+the app (his update channel is Pre-release). He says which beta becomes a
+release, usually days later in another session. If he says it here, the
+promotion is part of this run: see "Promoting a beta".
 
 **Your mandate, and nothing beyond it:**
 - Squash-merge PRs by `app/dependabot`, and PRs this run opened itself
   (`chore/weekly-<date>`).
 - Push one `v<base>-beta<N>` tag.
 - Publish its release as a prerelease.
+- Promote a beta to stable only when Michael asks for it in this session
+  ("Promoting a beta").
 
 Don't comment on, push to, rebase or close any other PR, and never push to
 main.
@@ -22,7 +25,8 @@ main.
 The Saturday 00:00 timer (`scripts/weekly-beta/`) opened this session in a
 tab of herdr's `keylint` workspace. **Nobody is there to answer:** never ask
 a question or wait for input. Where a step needs Michael, skip it and put it
-in the report. He reads the report in this tab.
+in the report. He reads the report in this tab, and he may answer there: once
+he does, he is present, and what he asks for counts.
 
 ## Rules
 
@@ -39,7 +43,7 @@ in the report. He reads the report in this tab.
 - CLAUDE.md and `.claude/rules/` apply: `-tags gtk3`, the verification steps,
   a guard test for every fix, the never-stage list, conventional commits.
 - **Never** force-push, delete or move a tag on GitHub, publish a
-  non-prerelease, merge a Wails bump or a framework major (Angular,
+  non-prerelease unless Michael asked for it in this session, merge a Wails bump or a framework major (Angular,
   TypeScript, Tailwind, Vitest), edit `.github/dependabot.yml` ignores, or
   change repo settings. Local tags may be overwritten by the fetch.
 - If the permission system denies a command, don't retry it in another form.
@@ -188,9 +192,16 @@ Then send a one-line `herdr notification show "KeyLint weekly" --body "<…>"`.
 
 Remove the worktree and its local branch, unless a PR from it is still open.
 
-## Later: promoting a beta (not this run)
+## Promoting a beta
 
-Michael names the beta. Then:
+Michael names the beta, here or in a later session. **Testing it and saying
+it is fine is his word to promote** ("getestet", "sieht gut aus", "lgtm",
+"works"): he expects the stable release, not another beta, and does not want
+to be asked again. On 2026-12-19 a run took his "lgtm works" as approval to
+merge #150, cut `v5.1.0-beta1` and stop; he had expected `v5.1.0`.
+
+If his OK was about a PR build, merge that PR, cut its beta as section 3
+says, then promote that beta in the same go. Then:
 
 1. If he names one that a newer beta on the same base has replaced, say so
    first. The stable would sort above the newer beta, and pre-release users
@@ -200,6 +211,10 @@ Michael names the beta. Then:
 3. Follow `/publish`. Its notes must cover every beta since the last stable,
    so pass that stable explicitly: `git describe --tags --abbrev=0 --exclude
    'v0.0.0-*' --exclude '*-*' <tag>^`. Step 4 in `/publish` and release.yml
-   would otherwise start from the previous beta.
+   would otherwise start from the previous beta. His OK is the confirmation
+   `/publish` step 5 asks for; don't ask again.
+4. Check that `curl -sI https://github.com/0xMMA/KeyLint/releases/latest`
+   lands on the new stable, and add its row to the release table in
+   `docs/roadmap.md` (in this run, through the `chore/weekly-<date>` PR).
 
 See `.claude/docs/versioning.md#weekly-beta`.
