@@ -124,3 +124,38 @@ func TestReturnToRelease_RefusesWhenTheCheckOffersNoWayBack(t *testing.T) {
 		}
 	}
 }
+
+// Review of #150: no button that can only fail.
+func TestCheckForUpdate_NoWayBackWithoutAnInstallerForThisPlatform(t *testing.T) {
+	f := newFakeGitHub(t, nil)
+	f.releases = betaReleases(f)
+	for i := range f.releases {
+		if f.releases[i].TagName == "v5.0.1" {
+			f.releases[i].Assets = []githubAsset{{Name: "KeyLint-v5.0.1-plan9-mips", BrowserDownloadURL: f.srv.URL + "/download/x"}}
+		}
+	}
+	info, err := returnService(f, "5.0.2-beta1", "stable").CheckForUpdate()
+	if err != nil {
+		t.Fatalf("CheckForUpdate: %v", err)
+	}
+	if info.ReturnVersion != "" {
+		t.Errorf("ReturnVersion = %q with nothing to install", info.ReturnVersion)
+	}
+}
+
+// Review of #150: a pre-release tag whose prerelease flag was cleared by hand
+// is still a pre-release, and never a release to go back to.
+func TestCheckForUpdate_NoWayBackToAPreReleaseTagFlaggedStable(t *testing.T) {
+	f := newFakeGitHub(t, nil)
+	mislabelled := f.realRelease("v5.0.2-beta1", false)
+	f.releases = []githubRelease{mislabelled, f.realRelease("v5.0.1", false)}
+	for _, v := range []string{"5.0.2-beta2", "5.0.2-beta1"} {
+		info, err := returnService(f, v, "stable").CheckForUpdate()
+		if err != nil {
+			t.Fatalf("CheckForUpdate: %v", err)
+		}
+		if info.ReturnVersion != "" {
+			t.Errorf("running %s: ReturnVersion = %q, want none", v, info.ReturnVersion)
+		}
+	}
+}

@@ -416,10 +416,11 @@ describe('SettingsComponent', () => {
       // updates. The app said "You are already on the latest version." and
       // offered no way back to v5.0.1 — and the check asked about the channel
       // saved before, not the one on screen, until the page was saved.
-      async function renderAbout(channel: string) {
+      async function renderAbout(channel: string, opts: { developerOptions?: boolean } = {}) {
         TestBed.resetTestingModule();
         const mock = createWailsMock();
-        mock.loadSettings.mockResolvedValue({ ...defaultSettings, update_channel: channel });
+        const start = { ...defaultSettings, update_channel: channel, developer_options: !!opts.developerOptions };
+        mock.loadSettings.mockResolvedValue({ ...start });
         mock.getVersion.mockResolvedValue('5.0.2-beta1');
         await TestBed.configureTestingModule({
           imports: [SettingsComponent],
@@ -429,7 +430,7 @@ describe('SettingsComponent', () => {
           ],
         }).compileComponents();
         const f = TestBed.createComponent(SettingsComponent);
-        f.componentInstance.settings = { ...defaultSettings, update_channel: channel };
+        f.componentInstance.settings = { ...start };
         f.detectChanges();
         await f.whenStable();
         await f.whenStable();
@@ -516,6 +517,71 @@ describe('SettingsComponent', () => {
         await settle();
         expect(q('update-channel-error')?.textContent).toContain('disk full');
         expect(select().textContent).toContain('Pre-release');
+      });
+
+      // Review of #150 from here on.
+      it('reloads the dev channel after a pick, so its way back names the new channel\'s release', async () => {
+        const { mock, pickChannel } = await renderAbout('', { developerOptions: true });
+        const before = mock.listDevBuilds.mock.calls.length;
+        expect(before).toBeGreaterThan(0);
+
+        await pickChannel('Stable');
+        expect(mock.listDevBuilds.mock.calls.length).toBe(before + 1);
+        expect(mock.listDevBuilds).toHaveBeenLastCalledWith(false);
+      });
+
+      it('a later page Save keeps the picked channel', async () => {
+        const { mock, pickChannel, press } = await renderAbout('pre-release');
+        await pickChannel('Stable');
+        await press('save-btn');
+        expect(mock.saveSettings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ update_channel: 'stable' }));
+      });
+
+      it('a page Save while the pick is still saving carries the new channel', async () => {
+        const { mock, pickChannel, press, settle } = await renderAbout('pre-release');
+        let finish!: () => void;
+        mock.setUpdateChannel.mockReturnValue(new Promise<void>(r => (finish = r)));
+
+        await pickChannel('Stable');
+        await press('save-btn');
+        expect(mock.saveSettings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ update_channel: 'stable' }));
+        finish();
+        await settle();
+      });
+
+      it('drops an answer for the old channel that lands after a pick', async () => {
+        const { mock, q, press, pickChannel, settle } = await renderAbout('pre-release');
+        let answer!: (info: typeof onBeta) => void;
+        mock.checkForUpdate.mockReturnValue(new Promise(r => (answer = r)));
+
+        await press('check-update-btn');
+        await pickChannel('Stable');
+        answer({ ...defaultUpdateInfo, channel: 'pre-release' });
+        await settle();
+        expect(q('update-error-msg')).toBeNull();
+        expect(q('update-return-msg')).toBeNull();
+      });
+
+      it('names the release it goes back to while installing', async () => {
+        const { mock, q, press } = await renderAbout('stable');
+        mock.checkForUpdate.mockResolvedValue(onBeta);
+        await press('check-update-btn');
+        await press('return-to-release-btn');
+        expect(q('update-success-msg')?.textContent).toContain('v5.0.1 is installing');
+      });
+
+      it('keeps the channel fixed while an install runs', async () => {
+        const { mock, select, press, settle } = await renderAbout('stable');
+        mock.checkForUpdate.mockResolvedValue(onBeta);
+        let done!: (r: { restart_required: boolean }) => void;
+        mock.returnToRelease.mockReturnValue(new Promise(r => (done = r)));
+
+        await press('check-update-btn');
+        await press('return-to-release-btn');
+        expect(select().hasAttribute('disabled')).toBe(true);
+        done({ restart_required: false });
+        await settle();
+        expect(select().hasAttribute('disabled')).toBe(false);
       });
     });
 

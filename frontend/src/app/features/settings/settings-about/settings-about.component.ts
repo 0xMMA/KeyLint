@@ -53,6 +53,7 @@ const UNLOCK_TAPS = 7;
             [options]="updateChannels"
             optionLabel="label"
             optionValue="value"
+            [disabled]="updateInstalling"
             [ngModel]="s.update_channel"
             (ngModelChange)="setUpdateChannel($event)"
           />
@@ -98,8 +99,8 @@ const UNLOCK_TAPS = 7;
                   class="self-stretch"
                   data-testid="update-return-msg"
                   severity="info"
-                  [text]="'You are on ' + versionLabel(updateInfo!.current_version) + ', a pre-release newer than the latest stable release, v'
-                    + updateInfo!.return_version + '. The next stable release reaches you on its own, or go back to v'
+                  [text]="'You are on ' + versionLabel(updateInfo!.current_version) + ', a pre-release ahead of the latest stable release, v'
+                    + updateInfo!.return_version + '. Stay on it until a newer stable release is offered, or go back to v'
                     + updateInfo!.return_version + ' now.'"
                 />
                 <kl-button
@@ -118,8 +119,8 @@ const UNLOCK_TAPS = 7;
                 data-testid="update-success-msg"
                 severity="success"
                 [text]="updateRestartRequired
-                  ? 'Update is installing — the app will close shortly.'
-                  : 'Update installed! Restart the app to use the new version.'"
+                  ? installTarget + ' is installing — the app will close shortly.'
+                  : installTarget + ' installed! Restart the app to use ' + (installTarget === 'Update' ? 'the new version.' : 'it.')"
               />
             }
             <!-- "Already on the latest version" arrives here too; it is news, not a failure. -->
@@ -151,7 +152,7 @@ const UNLOCK_TAPS = 7;
       }
 
       @if (s.developer_options || buildIdentity().is_dev_build) {
-        <app-dev-channel [version]="version()" />
+        <app-dev-channel #devChannel [version]="version()" />
       }
     </div>
   `,
@@ -164,7 +165,11 @@ const UNLOCK_TAPS = 7;
   `],
 })
 export class SettingsAboutComponent implements OnDestroy {
-  /** Edited in place: the update channel is saved with the page's Save button. */
+  /**
+   * Edited in place, and saved with the page's Save button — except the update
+   * channel and the developer options, which save themselves at once and are
+   * written here too, so a later Save carries them.
+   */
   readonly settings = input.required<AppSettings>();
   readonly version = input('');
   /** What the running build says about itself; a release build until asked. */
@@ -173,6 +178,7 @@ export class SettingsAboutComponent implements OnDestroy {
   readonly versionLabel = versionLabel;
   @ViewChild('developerOptionsToggle') private developerOptionsToggle?: SwitchComponent;
   @ViewChild('updateChannelSelect') private updateChannelSelect?: SelectComponent;
+  @ViewChild('devChannel') private devChannel?: DevChannelComponent;
 
   /** Taps on the version so far, towards UNLOCK_TAPS. */
   private versionTaps = 0;
@@ -182,6 +188,12 @@ export class SettingsAboutComponent implements OnDestroy {
   updateInfo: UpdateInfo | null = null;
   /** The last check found nothing to offer: updateError is news, not a failure. */
   upToDate = false;
+  /** What an install installs, for the success message: 'Update' or 'v5.0.1'. */
+  installTarget = 'Update';
+  /** Counts checks and picks: a check answers only if nothing came after it. */
+  private checkRound = 0;
+  /** Counts picks: only the latest one may put the select back. */
+  private pickRound = 0;
   updateChecking = false;
   updateInstalling = false;
   updateError = '';
@@ -259,16 +271,25 @@ export class SettingsAboutComponent implements OnDestroy {
   async setUpdateChannel(channel: string): Promise<void> {
     const settings = this.settings();
     const previous = settings.update_channel;
+    const pick = ++this.pickRound;
+    this.checkRound++; // a check still out answers for the channel before
     this.channelError = '';
     this.updateInfo = null;
     this.updateError = '';
     this.upToDate = false;
+    // Written before the save returns, so a page Save meanwhile carries it.
+    settings.update_channel = channel;
     try {
       await this.wails.setUpdateChannel(channel);
-      settings.update_channel = channel;
       this.log.info(`settings: update channel ${channel || 'auto'}`);
+      // The dev channel's "Back to latest release" names the release of
+      // the channel it was loaded with. From the cached list: no request.
+      void this.devChannel?.load(false);
     } catch (e) {
-      // [ngModel] has not changed, so Angular will not move the select back.
+      if (pick !== this.pickRound) return; // a later pick decides
+      settings.update_channel = previous;
+      // [ngModel] may not have seen the new value yet, and then will not
+      // move the select back by itself.
       this.updateChannelSelect?.writeValue(previous);
       this.channelError = `Could not change the update channel: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
@@ -277,17 +298,21 @@ export class SettingsAboutComponent implements OnDestroy {
   }
 
   async checkForUpdate(): Promise<void> {
+    const round = ++this.checkRound;
     this.updateChecking = true;
     this.updateError = '';
     this.upToDate = false;
     this.updateInfo = null;
     try {
-      this.updateInfo = await this.wails.checkForUpdate();
+      const info = await this.wails.checkForUpdate();
+      if (round !== this.checkRound) return; // the channel changed meanwhile
+      this.updateInfo = info;
       if (!this.updateInfo.is_available && !this.updateInfo.return_version) {
         this.upToDate = true;
         this.updateError = 'You are already on the latest version.';
       }
     } catch (e) {
+      if (round !== this.checkRound) return;
       this.updateError = `Update check failed: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       this.updateChecking = false;
@@ -296,11 +321,13 @@ export class SettingsAboutComponent implements OnDestroy {
   }
 
   async installUpdate(): Promise<void> {
+    this.installTarget = 'Update';
     await this.install(() => this.wails.downloadAndInstall());
   }
 
   /** Goes back from a beta to the newest stable release the check offered. */
   async returnToRelease(): Promise<void> {
+    this.installTarget = `v${this.updateInfo?.return_version ?? ''}`;
     await this.install(() => this.wails.returnToRelease());
   }
 
