@@ -594,6 +594,59 @@ func TestSetDeveloperOptions_ChangesOnlyThatFieldAndPersists(t *testing.T) {
 	}
 }
 
+// The channel takes effect when it is picked (Michael, 2026-12-19): picking
+// Stable and pressing "Check for updates" must ask about Stable, not about
+// whatever was saved before, so the pick is saved at once like the developer
+// options switch.
+func TestSetUpdateChannel_ChangesOnlyThatFieldAndPersists(t *testing.T) {
+	tmp := t.TempDir()
+	svc := newServiceAt(t, tmp)
+	saved := settings.Default()
+	saved.UpdateChannel = "pre-release"
+	saved.ActiveProvider = "claude"
+	saved.DeveloperOptions = true
+	if err := svc.Save(saved); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	for _, ch := range []string{"stable", "", "pre-release"} {
+		if err := svc.SetUpdateChannel(ch); err != nil {
+			t.Fatalf("SetUpdateChannel(%q): %v", ch, err)
+		}
+		got := svc.Get()
+		if got.UpdateChannel != ch {
+			t.Errorf("update_channel = %q, want %q", got.UpdateChannel, ch)
+		}
+		if got.ActiveProvider != "claude" || !got.DeveloperOptions {
+			t.Errorf("other fields changed: active_provider=%q developer_options=%v", got.ActiveProvider, got.DeveloperOptions)
+		}
+		data, err := os.ReadFile(filepath.Join(tmp, "KeyLint", "settings.json"))
+		if err != nil {
+			t.Fatalf("ReadFile: %v", err)
+		}
+		var onDisk settings.Settings
+		if err := json.Unmarshal(data, &onDisk); err != nil {
+			t.Fatalf("Unmarshal: %v", err)
+		}
+		if onDisk.UpdateChannel != ch {
+			t.Errorf("on disk update_channel = %q, want %q", onDisk.UpdateChannel, ch)
+		}
+	}
+}
+
+func TestSetUpdateChannel_RefusesAnUnknownChannel(t *testing.T) {
+	svc := newServiceAt(t, t.TempDir())
+	if err := svc.SetUpdateChannel("stable"); err != nil {
+		t.Fatalf("SetUpdateChannel: %v", err)
+	}
+	if err := svc.SetUpdateChannel("nightly"); err == nil {
+		t.Error("SetUpdateChannel(\"nightly\") succeeded")
+	}
+	if got := svc.Get().UpdateChannel; got != "stable" {
+		t.Errorf("update_channel = %q after a refused change, want stable", got)
+	}
+}
+
 func TestDefault_DeveloperOptionsOff(t *testing.T) {
 	if settings.Default().DeveloperOptions {
 		t.Error("developer options must be off by default")

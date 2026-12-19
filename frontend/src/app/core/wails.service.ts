@@ -169,6 +169,15 @@ export class WailsService implements OnDestroy {
     return SettingsService.SetDeveloperOptions(enabled);
   }
 
+  /**
+   * Sets the update channel ('' is Auto) and saves that one field, like
+   * setDeveloperOptions: the channel takes effect when it is picked. Rejects
+   * with the backend's error.
+   */
+  setUpdateChannel(channel: string): Promise<void> {
+    return SettingsService.SetUpdateChannel(channel);
+  }
+
   isFirstRun(): Promise<boolean> {
     try {
       return WelcomeService.IsFirstRun().catch(() => false);
@@ -320,6 +329,14 @@ export class WailsService implements OnDestroy {
 
   downloadAndInstall(): Promise<InstallResult> {
     return UpdaterService.DownloadAndInstall();
+  }
+
+  /**
+   * The way back from a beta: installs the newest stable release over the
+   * newer pre-release, when the last check offered it (`return_version`).
+   */
+  returnToRelease(): Promise<InstallResult> {
+    return UpdaterService.ReturnToRelease();
   }
 
   setShortcutPaused(paused: boolean): Promise<void> {

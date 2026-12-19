@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, ViewChild, input, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonComponent, MessageComponent, SelectComponent, SwitchComponent } from '../../../shared/ui';
-import { WailsService, type BuildIdentity, type Settings as AppSettings, type UpdateInfo } from '../../../core/wails.service';
+import { WailsService, type BuildIdentity, type InstallResult, type Settings as AppSettings, type UpdateInfo } from '../../../core/wails.service';
 import { versionLabel } from '../../../core/version-label';
 import { LogService } from '../../../core/log.service';
 import { SettingsSectionComponent } from '../settings-section/settings-section.component';
@@ -15,9 +15,10 @@ const UNLOCK_TAPS = 7;
  * Settings › About: the version, updates, and the developer options with the
  * dev channel they unlock.
  *
- * The update channel is part of the settings object and is saved with the
- * page's Save button; the developer options switch saves itself at once, as
- * does the unlock — there is no Save to press for those.
+ * The update channel, the developer options switch and the unlock each save
+ * themselves at once — there is no Save to press for those. The channel does
+ * so because the update check right below it asks about the saved channel:
+ * picking Stable on a beta and checking has to offer the way back.
  */
 @Component({
   selector: 'app-settings-about',
@@ -43,16 +44,21 @@ const UNLOCK_TAPS = 7;
         <!-- The channel stays settable in a dev build: it decides which
              release the dev channel's "latest release" offer installs. -->
         <app-setting-row data-testid="update-channel-section" label="Update channel" forId="update-channel"
-          hint="Auto checks for stable releases only. Pick Pre-release for the weekly betas. (Auto on a 4.x pre-release or a test build checks for pre-releases.)">
+          hint="Auto checks for stable releases only. Pick Pre-release for the weekly betas; on a beta, Stable offers the way back to the latest release. (Auto on a 4.x pre-release or a test build checks for pre-releases.)">
           <kl-select
+            #updateChannelSelect
             class="w-56"
             inputId="update-channel"
             ariaLabel="Update channel"
             [options]="updateChannels"
             optionLabel="label"
             optionValue="value"
-            [(ngModel)]="s.update_channel"
+            [ngModel]="s.update_channel"
+            (ngModelChange)="setUpdateChannel($event)"
           />
+          @if (channelError) {
+            <kl-message below class="basis-full" data-testid="update-channel-error" severity="error" [text]="channelError" />
+          }
         </app-setting-row>
 
         <!-- A dev build is 0.0.0, so every release would read as an
@@ -84,6 +90,27 @@ const UNLOCK_TAPS = 7;
                 >Download and install</kl-button>
               </div>
             }
+            <!-- A pre-release on the stable channel: the newest stable is
+                 older, so it is no update, but it is the way back. -->
+            @if (updateInfo?.return_version) {
+              <div below class="flex basis-full flex-col items-start gap-3">
+                <kl-message
+                  class="self-stretch"
+                  data-testid="update-return-msg"
+                  severity="info"
+                  [text]="'You are on ' + versionLabel(updateInfo!.current_version) + ', a pre-release newer than the latest stable release, v'
+                    + updateInfo!.return_version + '. The next stable release reaches you on its own, or go back to v'
+                    + updateInfo!.return_version + ' now.'"
+                />
+                <kl-button
+                  data-testid="return-to-release-btn"
+                  icon="rotate-ccw"
+                  loadingLabel="Installing…"
+                  [loading]="updateInstalling"
+                  (click)="returnToRelease()"
+                >Back to v{{ updateInfo!.return_version }}</kl-button>
+              </div>
+            }
             @if (updateSuccess) {
               <kl-message
                 below
@@ -98,7 +125,7 @@ const UNLOCK_TAPS = 7;
             <!-- "Already on the latest version" arrives here too; it is news, not a failure. -->
             @if (updateError) {
               <kl-message below class="basis-full" data-testid="update-error-msg" [text]="updateError"
-                [severity]="updateInfo && !updateInfo.is_available ? 'success' : 'error'" />
+                [severity]="upToDate ? 'success' : 'error'" />
             }
           </app-setting-row>
         }
@@ -145,12 +172,16 @@ export class SettingsAboutComponent implements OnDestroy {
 
   readonly versionLabel = versionLabel;
   @ViewChild('developerOptionsToggle') private developerOptionsToggle?: SwitchComponent;
+  @ViewChild('updateChannelSelect') private updateChannelSelect?: SelectComponent;
 
   /** Taps on the version so far, towards UNLOCK_TAPS. */
   private versionTaps = 0;
   unlockHint = '';
   devOptionsError = '';
+  channelError = '';
   updateInfo: UpdateInfo | null = null;
+  /** The last check found nothing to offer: updateError is news, not a failure. */
+  upToDate = false;
   updateChecking = false;
   updateInstalling = false;
   updateError = '';
@@ -220,13 +251,40 @@ export class SettingsAboutComponent implements OnDestroy {
     }
   }
 
+  /**
+   * Saves the channel the moment it is picked. The last check answered for
+   * the channel before, so its result goes; a failed save puts the select
+   * back on what is saved.
+   */
+  async setUpdateChannel(channel: string): Promise<void> {
+    const settings = this.settings();
+    const previous = settings.update_channel;
+    this.channelError = '';
+    this.updateInfo = null;
+    this.updateError = '';
+    this.upToDate = false;
+    try {
+      await this.wails.setUpdateChannel(channel);
+      settings.update_channel = channel;
+      this.log.info(`settings: update channel ${channel || 'auto'}`);
+    } catch (e) {
+      // [ngModel] has not changed, so Angular will not move the select back.
+      this.updateChannelSelect?.writeValue(previous);
+      this.channelError = `Could not change the update channel: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      if (!this.destroyed) this.cdr.detectChanges();
+    }
+  }
+
   async checkForUpdate(): Promise<void> {
     this.updateChecking = true;
     this.updateError = '';
+    this.upToDate = false;
     this.updateInfo = null;
     try {
       this.updateInfo = await this.wails.checkForUpdate();
-      if (!this.updateInfo.is_available) {
+      if (!this.updateInfo.is_available && !this.updateInfo.return_version) {
+        this.upToDate = true;
         this.updateError = 'You are already on the latest version.';
       }
     } catch (e) {
@@ -238,12 +296,22 @@ export class SettingsAboutComponent implements OnDestroy {
   }
 
   async installUpdate(): Promise<void> {
+    await this.install(() => this.wails.downloadAndInstall());
+  }
+
+  /** Goes back from a beta to the newest stable release the check offered. */
+  async returnToRelease(): Promise<void> {
+    await this.install(() => this.wails.returnToRelease());
+  }
+
+  private async install(run: () => Promise<InstallResult>): Promise<void> {
     this.updateInstalling = true;
     this.updateError = '';
+    this.upToDate = false;
     this.updateSuccess = false;
     this.updateRestartRequired = false;
     try {
-      const result = await this.wails.downloadAndInstall();
+      const result = await run();
       this.updateSuccess = true;
       this.updateRestartRequired = result.restart_required;
       this.updateInfo = null;

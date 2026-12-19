@@ -31,7 +31,7 @@ export interface FakeBackendState {
   modelLists: Partial<Record<string, ModelEntry[]>>;
   /** Every provider ListModels was called for, in order: what the app asked a provider for. */
   listModelsCalls: string[];
-  /** Every settings object the app saved (Save, SetActiveProvider, SetDeveloperOptions or SetBedrock), oldest first. */
+  /** Every settings object the app saved (Save, SetActiveProvider, SetDeveloperOptions, SetUpdateChannel or SetBedrock), oldest first. */
   saves: Record<string, unknown>[];
   /** When set, SetActiveProvider fails with this message, as a failed write would. */
   failSetActiveProvider?: string;
@@ -246,6 +246,10 @@ export async function installFakeBackend(page: Page, state: FakeBackendState): P
       }
       case 'SetDeveloperOptions':
         state.settings = { ...state.settings, developer_options: args[0] as boolean };
+        state.saves.push(state.settings);
+        return empty();
+      case 'SetUpdateChannel':
+        state.settings = { ...state.settings, update_channel: args[0] as string };
         state.saves.push(state.settings);
         return empty();
       case 'GetKeyStatus': {

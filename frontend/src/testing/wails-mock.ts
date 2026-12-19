@@ -81,6 +81,7 @@ export const defaultUpdateInfo: UpdateInfo = {
   release_url: '',
   notes: '',
   channel: '',
+  return_version: '',
 };
 
 /** Default: a release build, not one from the dev channel. */
@@ -136,6 +137,8 @@ export function createWailsMock() {
     checkForUpdate: vi.fn().mockResolvedValue({ ...defaultUpdateInfo }),
     downloadAndInstall: vi.fn().mockResolvedValue({ restart_required: false }),
     setDeveloperOptions: vi.fn().mockResolvedValue(undefined),
+    setUpdateChannel: vi.fn().mockResolvedValue(undefined),
+    returnToRelease: vi.fn().mockResolvedValue({ restart_required: true } as InstallResult),
     getBuildIdentity: vi.fn().mockResolvedValue({ ...defaultBuildIdentity }),
     listDevBuilds: vi.fn().mockResolvedValue({ ...defaultDevChannel, builds: [] }),
     installDevBuild: vi.fn().mockResolvedValue({ restart_required: true } as InstallResult),

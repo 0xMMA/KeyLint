@@ -162,6 +162,15 @@ Pre-release. Two exceptions:
 - **Dev builds** (0.0.0-…) on Auto count as pre-release too. The dev
   channel's "Back to latest release" therefore offers the newest beta.
 
+**Leaving the betas.** A beta is newer than the stable before it, so the
+stable is never offered as an update. On a beta with the channel on Stable
+(or Auto, which is stable from 5.0), "Check for updates" offers "Back to
+v<latest stable>" instead of "already on the latest version"
+(`UpdateInfo.return_version`, `ReturnToRelease`, which refuses whenever the
+check offers no way back). One click, never on its own. The channel is saved
+the moment it is picked (`SetUpdateChannel`), so the check asks about the
+channel on screen.
+
 - **Version.** The base is the last stable with the patch bumped, or the minor
   when a `feat` commit came in since then. N counts up per base: `-beta1`,
   `-beta2`, … with no dot, because `parseTrailingInt` reads `beta.2` as 0.

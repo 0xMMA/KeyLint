@@ -411,6 +411,114 @@ describe('SettingsComponent', () => {
       });
     });
 
+    describe('update channel and the way back from a beta', () => {
+      // Michael, 2026-12-19: on v5.0.2-beta1 he picked Stable and checked for
+      // updates. The app said "You are already on the latest version." and
+      // offered no way back to v5.0.1 — and the check asked about the channel
+      // saved before, not the one on screen, until the page was saved.
+      async function renderAbout(channel: string) {
+        TestBed.resetTestingModule();
+        const mock = createWailsMock();
+        mock.loadSettings.mockResolvedValue({ ...defaultSettings, update_channel: channel });
+        mock.getVersion.mockResolvedValue('5.0.2-beta1');
+        await TestBed.configureTestingModule({
+          imports: [SettingsComponent],
+          providers: [
+            { provide: WailsService, useValue: mock },
+            { provide: ActivatedRoute, useValue: makeActivatedRoute('about') },
+          ],
+        }).compileComponents();
+        const f = TestBed.createComponent(SettingsComponent);
+        f.componentInstance.settings = { ...defaultSettings, update_channel: channel };
+        f.detectChanges();
+        await f.whenStable();
+        await f.whenStable();
+        f.detectChanges();
+        const root: HTMLElement = f.nativeElement;
+        const settle = async () => {
+          await f.whenStable();
+          f.detectChanges();
+          await f.whenStable();
+          f.detectChanges();
+        };
+        const q = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        const select = () => q('update-channel-section')!.querySelector<HTMLElement>('kl-select button')!;
+        const pickChannel = async (label: string) => {
+          select().click();
+          f.detectChanges();
+          const option = Array.from(document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]'))
+            .find(o => o.textContent?.replace(/\s+/g, ' ').trim() === label);
+          expect(option, `option "${label}"`).toBeTruthy();
+          option!.click();
+          await settle();
+        };
+        const press = async (id: string) => {
+          q(id)!.querySelector('button')!.click();
+          await settle();
+        };
+        return { mock, q, select, pickChannel, press, settle };
+      }
+
+      const onBeta = { ...defaultUpdateInfo, current_version: '5.0.2-beta1', latest_version: '5.0.1', channel: 'stable', return_version: '5.0.1' };
+
+      it('saves the channel the moment it is picked, without the page Save', async () => {
+        const { mock, pickChannel } = await renderAbout('pre-release');
+        await pickChannel('Stable');
+        expect(mock.setUpdateChannel).toHaveBeenCalledExactlyOnceWith('stable');
+        expect(mock.saveSettings).not.toHaveBeenCalled();
+      });
+
+      it('on a beta with Stable, offers the way back instead of "already on the latest version"', async () => {
+        const { mock, q, press } = await renderAbout('stable');
+        mock.checkForUpdate.mockResolvedValue(onBeta);
+
+        await press('check-update-btn');
+        expect(q('update-error-msg')).toBeNull();
+        const msg = q('update-return-msg')?.textContent ?? '';
+        expect(msg).toContain('v5.0.2-beta1');
+        expect(msg).toContain('v5.0.1');
+        expect(q('return-to-release-btn')?.textContent).toContain('Back to v5.0.1');
+
+        await press('return-to-release-btn');
+        expect(mock.returnToRelease).toHaveBeenCalledTimes(1);
+        expect(mock.downloadAndInstall).not.toHaveBeenCalled();
+        expect(q('update-success-msg')).toBeTruthy();
+        expect(q('update-return-msg')).toBeNull();
+      });
+
+      it('shows a failed way back as an error, not as news', async () => {
+        const { mock, q, press } = await renderAbout('stable');
+        mock.checkForUpdate.mockResolvedValue(onBeta);
+        mock.returnToRelease.mockRejectedValue(new Error('download failed'));
+
+        await press('check-update-btn');
+        await press('return-to-release-btn');
+        const err = q('update-error-msg');
+        expect(err?.textContent).toContain('download failed');
+        expect(err?.getAttribute('data-severity')).toBe('error');
+      });
+
+      it('a new pick clears the last check, which answered for the old channel', async () => {
+        const { q, press, pickChannel } = await renderAbout('pre-release');
+        await press('check-update-btn');
+        expect(q('update-error-msg')?.textContent).toContain('already on the latest version');
+
+        await pickChannel('Stable');
+        expect(q('update-error-msg')).toBeNull();
+      });
+
+      it('puts the select back when the save fails, and says so', async () => {
+        const { mock, q, select, pickChannel, settle } = await renderAbout('pre-release');
+        mock.setUpdateChannel.mockRejectedValue(new Error('disk full'));
+
+        await pickChannel('Stable');
+        // NgModel writes a control's value one microtask late.
+        await settle();
+        expect(q('update-channel-error')?.textContent).toContain('disk full');
+        expect(select().textContent).toContain('Pre-release');
+      });
+    });
+
     it('installUpdate() shows standard success when restart_required is false', async () => {
       wailsMock.downloadAndInstall.mockResolvedValue({ restart_required: false });
       const about = aboutOf(fixture);
