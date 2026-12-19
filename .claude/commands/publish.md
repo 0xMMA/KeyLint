@@ -43,6 +43,9 @@ git describe --tags --abbrev=0 --exclude 'v0.0.0-*' <tag>^
 ```
 (`--exclude` skips the dev-channel tags `v0.0.0-main` / `v0.0.0-pr.N`, which are not releases.)
 
+For a stable tag (no `-alpha`/`-beta`/`-rc` suffix), add `--exclude '*-*'`: its notes cover
+every beta since the last stable, not just the last beta.
+
 Fetch commits since the previous tag:
 ```
 git log <prev-tag>..<tag> --oneline
@@ -81,7 +84,9 @@ Print the proposed release notes in full, then use `AskUserQuestion`:
 > - **Edit notes myself** — stop here; user edits manually with `gh release edit <tag>` then re-runs `/publish`
 > - **No** — stop, leave as draft
 
-Confirmation is mandatory — never auto-publish without it.
+Confirmation is mandatory — never auto-publish without it. One case counts as given: Michael
+OK'd exactly this release earlier in the same session (the weekly run's promotion,
+`weekly-beta.md`). Then show the notes in your answer instead of asking.
 
 ---
 
