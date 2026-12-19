@@ -336,6 +336,23 @@ func (s *Service) SetDeveloperOptions(enabled bool) error {
 	return nil
 }
 
+// SetUpdateChannel sets the update channel and saves that one field, as
+// SetDeveloperOptions does: the channel takes effect when it is picked, so
+// the update check next to it asks about the channel on screen rather than
+// the one saved before. "" is Auto.
+func (s *Service) SetUpdateChannel(channel string) error {
+	switch channel {
+	case "", "stable", "pre-release":
+	default:
+		return fmt.Errorf("unknown update channel %q", channel)
+	}
+	if err := Update(s, func(c *Settings) { c.UpdateChannel = channel }); err != nil {
+		return err
+	}
+	logger.Info("settings: update channel set", "channel", channel)
+	return nil
+}
+
 // Update applies mutate to the current settings and saves the result, holding
 // saveMu from the read to the write. Backend code that changes one field uses
 // this rather than Get followed by Save: with a gap between the two, a save

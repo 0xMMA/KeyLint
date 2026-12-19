@@ -353,6 +353,17 @@ export class UpdateInfo {
              */
             this["channel"] = "";
         }
+        if (!("return_version" in $$source)) {
+            /**
+             * ReturnVersion is the release to go back to, without the "v": set when a
+             * pre-release runs, the channel is stable, and the newest stable release
+             * is older than it — which the normal check never offers, an older
+             * version not being an update. ReturnToRelease installs it.
+             * @member
+             * @type {string}
+             */
+            this["return_version"] = "";
+        }
 
         Object.assign(this, $$source);
     }

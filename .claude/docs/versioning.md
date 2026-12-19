@@ -177,6 +177,15 @@ Pre-release. Two exceptions:
   `systemctl --user list-timers keylint-weekly-beta.timer` and
   `journalctl --user -u keylint-weekly-beta`.
 
+**Leaving the betas.** A beta is newer than the stable before it, so the
+stable is never offered as an update. On a beta with the channel on Stable
+(or Auto, which is stable from 5.0), "Check for updates" offers "Back to
+v<latest stable>" instead of "already on the latest version"
+(`UpdateInfo.return_version`, `ReturnToRelease`, which refuses whenever the
+check offers no way back). One click, never on its own. The channel is saved
+the moment it is picked (`SetUpdateChannel`), so the check asks about the
+channel on screen.
+
 ## The bundled WebView2 bootstrapper
 
 The Windows installer bundles `MicrosoftEdgeWebview2Setup.exe`. It is the only

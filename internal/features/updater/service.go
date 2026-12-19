@@ -116,7 +116,25 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 	info.ReleaseURL = matchPlatformAsset(best.Assets).BrowserDownloadURL
 
 	info.IsAvailable = isNewer(best.TagName, s.currentVersion)
+	if info.ReleaseURL != "" {
+		info.ReturnVersion = returnVersion(channel, s.currentVersion, best)
+	}
 	return info, nil
+}
+
+// returnVersion is the release a pre-release can go back to on the stable
+// channel: the newest stable, when it is older than the running version. On
+// any other channel, from a stable, or when the stable is an update, there is
+// no way back to offer. A stable is one by its tag as well as by GitHub's
+// flag, so a pre-release whose flag was cleared by hand is never offered.
+func returnVersion(channel, current string, best *githubRelease) string {
+	if channel != "stable" || best == nil || best.Prerelease || parseVersion(best.TagName).preType != 3 {
+		return ""
+	}
+	if parseVersion(current).preType >= 3 || isNewer(best.TagName, current) {
+		return ""
+	}
+	return strings.TrimPrefix(best.TagName, "v")
 }
 
 // bestRelease picks the highest-versioned release a normal channel may offer:
@@ -309,6 +327,24 @@ func (s *Service) DownloadAndInstall() (InstallResult, error) {
 	}
 
 	return s.downloadAndApply(updateInfo.ReleaseURL)
+}
+
+// ReturnToRelease installs the newest stable release over a newer
+// pre-release: the way back from a beta, once the channel is Stable. It
+// refuses whenever CheckForUpdate offers no way back, so it can never
+// reinstall a release or step back from one.
+func (s *Service) ReturnToRelease() (InstallResult, error) {
+	info, err := s.CheckForUpdate()
+	if err != nil {
+		return InstallResult{}, fmt.Errorf("checking for update: %w", err)
+	}
+	if info.ReturnVersion == "" {
+		return InstallResult{}, errors.New("no release to go back to")
+	}
+	if info.ReleaseURL == "" {
+		return InstallResult{}, fmt.Errorf("release v%s has nothing to install on this platform", info.ReturnVersion)
+	}
+	return s.downloadAndApply(info.ReleaseURL)
 }
 
 var errInstallRunning = errors.New("an install is already running")

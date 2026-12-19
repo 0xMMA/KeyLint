@@ -192,6 +192,18 @@ export function SetKey(provider, key) {
 }
 
 /**
+ * SetUpdateChannel sets the update channel and saves that one field, as
+ * SetDeveloperOptions does: the channel takes effect when it is picked, so
+ * the update check next to it asks about the channel on screen rather than
+ * the one saved before. "" is Auto.
+ * @param {string} channel
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetUpdateChannel(channel) {
+    return $Call.ByID(1846232354, channel);
+}
+
+/**
  * TestBedrock is the AWS Bedrock card's Test connection: one tiny call with
  * the saved connection and the Fix model, only when the user clicks it. It
  * returns the model ID the call went to, or the error a fix would show.

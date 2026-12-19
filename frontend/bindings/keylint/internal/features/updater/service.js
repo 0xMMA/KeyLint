@@ -101,6 +101,19 @@ export function ListDevBuilds(force) {
 }
 
 /**
+ * ReturnToRelease installs the newest stable release over a newer
+ * pre-release: the way back from a beta, once the channel is Stable. It
+ * refuses whenever CheckForUpdate offers no way back, so it can never
+ * reinstall a release or step back from one.
+ * @returns {$CancellablePromise<$models.InstallResult>}
+ */
+export function ReturnToRelease() {
+    return $Call.ByID(1683342530).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
  * SetQuitFunc sets the callback invoked after launching the installer on Windows.
  * The callback should wait briefly (for the frontend to display a message) then quit the app.
  * @param {any} fn

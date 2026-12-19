@@ -8,6 +8,11 @@ type UpdateInfo struct {
 	ReleaseURL     string `json:"release_url"`
 	Notes          string `json:"notes"`
 	Channel        string `json:"channel"`
+	// ReturnVersion is the release to go back to, without the "v": set when a
+	// pre-release runs, the channel is stable, and the newest stable release
+	// is older than it — which the normal check never offers, an older
+	// version not being an update. ReturnToRelease installs it.
+	ReturnVersion string `json:"return_version"`
 }
 
 // LatestJSON mirrors the structure of the latest.json file published with each release.
