@@ -1,6 +1,6 @@
 # KeyLint Roadmap
 
-> Last updated: 2026-12-18 (December maintenance, #144; Wails v3.1.0, #145, smoke-tested on Windows; the shortcut resyncs held modifiers, #146, checked on Windows; `v5.0.1` released) · Owner: Michael · Source of truth for priorities.
+> Last updated: 2026-12-19 (`v5.1.0` released, promoted from `v5.1.0-beta1`, the first weekly beta round; the weekly run now promotes when Michael says, in its tab, that he tested a beta) · Owner: Michael · Source of truth for priorities.
 > Tracking: each epic links to a GitHub issue. This file holds the *why* and the order; issues hold the *what*.
 
 ---
@@ -249,6 +249,7 @@ The Fix page redesign (#36, E5) is the natural first screen for the new look.
 | `v4.9.0-beta` | ✅ released 2026-10-15: Send back pastes rich text (E8, #133) · ~~E3 reviewer~~ moved after `v5.0.0` |
 | `v5.0.0` | ✅ released 2026-10-16, the first stable release (`/releases/latest` resolves to it): Bedrock UI (E6, ✅ #135) · OpenRouter (E10, ✅ #134) · website update (#126, ✅ merged 2026-10-16: opens with the Silent Fix clip, Pyramidize clip next, six providers; captures re-taken at v5.0.0). Scope decided 2026-10-15 (Michael): light theme and the Codex/Gemini CLI providers moved after it |
 | `v5.0.1` | ✅ released 2026-12-18, a patch: Wails v3.1.0 (E4 step 1, #145) · the Fix shortcut no longer sticks after Task Manager or a UAC prompt (#146) · December maintenance (#144). Checked on Windows by Michael with the main build of the tagged commit |
+| `v5.1.0` | ✅ released 2026-12-19, promoted from `v5.1.0-beta1` (betas since `v5.0.1`: `v5.0.2-beta1`, `v5.1.0-beta1`): weekly betas on a Saturday timer, Auto means stable from 5.0 (#147) · a way back from a beta on Stable, the update channel saved on pick (#150) · December dependency bumps (#148, #149). Tested in the app by Michael |
 | after `v5.0.0` | E3 reviewer (findings on single passages) · presentation form work · light theme (E7) · Codex/Gemini CLI providers (decided 2026-10-15) |
 
 ---

@@ -7,14 +7,18 @@ disable-model-invocation: true
 
 **Standing instruction (Michael, 2026-12-18):** every Saturday, resolve open
 Dependabot PRs and similar upkeep, then publish a beta that he installs from
-the app (his update channel is Pre-release). He says later which beta
-becomes a release. That promotion is never part of this run.
+the app (his update channel is Pre-release). He says which beta becomes a
+release, usually days later in another session. If he says it here, the
+promotion is part of this run: see "Promoting a beta".
 
 **Your mandate, and nothing beyond it:**
 - Squash-merge PRs by `app/dependabot`, and PRs this run opened itself
   (`chore/weekly-<date>`).
 - Push one `v<base>-beta<N>` tag.
 - Publish its release as a prerelease.
+- Only on Michael's OK in this session ("Promoting a beta"): squash-merge the
+  PR he tested (any PR, a Wails bump included), push its beta tag and the
+  stable `v<base>` tag, and publish that stable.
 
 Don't comment on, push to, rebase or close any other PR, and never push to
 main.
@@ -22,7 +26,8 @@ main.
 The Saturday 00:00 timer (`scripts/weekly-beta/`) opened this session in a
 tab of herdr's `keylint` workspace. **Nobody is there to answer:** never ask
 a question or wait for input. Where a step needs Michael, skip it and put it
-in the report. He reads the report in this tab.
+in the report. He reads the report in this tab, and he may answer there: once
+he does, he is present, and what he asks for counts.
 
 ## Rules
 
@@ -41,7 +46,8 @@ in the report. He reads the report in this tab.
 - **Never** force-push, delete or move a tag on GitHub, publish a
   non-prerelease, merge a Wails bump or a framework major (Angular,
   TypeScript, Tailwind, Vitest), edit `.github/dependabot.yml` ignores, or
-  change repo settings. Local tags may be overwritten by the fetch.
+  change repo settings, beyond what Michael's OK unlocks (the mandate above).
+  Local tags may be overwritten by the fetch.
 - If the permission system denies a command, don't retry it in another form.
   Note it for the report.
 
@@ -53,6 +59,10 @@ in the report. He reads the report in this tab.
   tagName,isDraft,isPrerelease`. Look for a `v*-beta*` draft, or a `v*-beta*`
   tag with no release at all (`git tag -l 'v*-beta*'`). See "Finishing an
   earlier beta" below.
+- **An unfinished stable:** a non-prerelease draft means a promotion stopped
+  half-way. Report it; publish it only on Michael's OK.
+- **Roadmap:** a published stable with no row in `docs/roadmap.md`'s release
+  table gets one (and the "Last updated" line) in this run's PR.
 - **Security:**
   - `gh api 'repos/0xMMA/KeyLint/dependabot/alerts?state=open'`. A 403
     "Dependabot alerts are disabled" means the repo has them off: note it and
@@ -188,18 +198,46 @@ Then send a one-line `herdr notification show "KeyLint weekly" --body "<…>"`.
 
 Remove the worktree and its local branch, unless a PR from it is still open.
 
-## Later: promoting a beta (not this run)
+## Promoting a beta
 
-Michael names the beta. Then:
+Michael names the beta, here or in a later session. In this tab, **his
+saying he tested a build and it is fine is his word to promote**
+("getestet, passt", "lgtm works"). He expects the stable release, not
+another beta, and doesn't want to be asked again. On 2026-12-19 a run took
+"lgtm works" on #150 as approval to merge and cut `v5.1.0-beta1`, then
+stopped; he had expected `v5.1.0`.
 
-1. If he names one that a newer beta on the same base has replaced, say so
-   first. The stable would sort above the newer beta, and pre-release users
-   would get older code.
-2. Tag the stable `v<base>` on that beta's commit (`git rev-list -n1
-   <beta-tag>`), not on a newer main: that is the one he tested.
-3. Follow `/publish`. Its notes must cover every beta since the last stable,
-   so pass that stable explicitly: `git describe --tags --abbrev=0 --exclude
-   'v0.0.0-*' --exclude '*-*' <tag>^`. Step 4 in `/publish` and release.yml
-   would otherwise start from the previous beta.
+What counts:
+- The OK is about a build he installed: a beta or a PR build. "Sieht gut
+  aus" on the report is about the report, not a release.
+- You can name the one build it covers. If two fit (this run's beta and a PR
+  build), or it might be about the report, ask once which. That is not
+  asking again.
+- He names a beta that a newer beta on the same base has replaced: say so
+  and wait. The stable would sort above the newer beta, and pre-release
+  users would get older code.
+- "Works, aber …" is not an OK yet. Deal with the "aber" first.
+
+Then:
+
+1. **A PR build:** squash-merge the PR. A PR build is built from the PR's
+   head, not from the merge, so check `git diff --quiet <head-sha>
+   <squash-sha>`. If they match, cut its beta as section 3 says and go on
+   with that beta. If they differ, stop at the beta: the merge mixed in
+   newer main, which he has not tested. Tell him so.
+2. **Already there?** `gh release view v<base>`: published means nothing
+   to do, say so. A draft means go to step 4.
+3. **Tag** the stable `v<base>` on the beta's commit (`git rev-list -n1
+   <beta-tag>`), not on a newer main: that is the one he tested. Push it and
+   watch `release.yml` as in section 3, step 3.
+4. **Check the draft** as in section 3, step 5, with `isPrerelease` false.
+5. **Publish** with `/publish v<base>`. Its notes cover every beta since the
+   last stable (its step 4 excludes beta tags for a stable). His OK is the
+   confirmation its step 5 asks for: show the notes in your answer instead.
+6. **Check** `gh api repos/0xMMA/KeyLint/releases/latest --jq .tag_name`
+   names the new stable (the `/releases/latest` web redirect can lag a few
+   minutes).
+7. **Tell him** in German, and send a `herdr notification`. Its roadmap row
+   comes with the next run (Survey).
 
 See `.claude/docs/versioning.md#weekly-beta`.

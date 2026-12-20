@@ -165,9 +165,11 @@ Pre-release. Two exceptions:
 - **Version.** The base is the last stable with the patch bumped, or the minor
   when a `feat` commit came in since then. N counts up per base: `-beta1`,
   `-beta2`, … with no dot, because `parseTrailingInt` reads `beta.2` as 0.
-- **Promotion.** It happens only on Michael's word, in a session he is in:
-  tag the stable `v<base>` on the commit of the beta he names (he tested that
-  one, not a newer main), then `/publish`.
+- **Promotion.** It happens only on Michael's word, in a session he is in,
+  the weekly run's tab included: his saying he tested a beta and it is fine
+  is that word. In the weekly tab an OK on a PR build counts too (merge, beta,
+  stable; see the runbook). Tag the stable `v<base>` on the commit of the beta he names
+  (he tested that one, not a newer main), then `/publish`.
 - **Machine side.** `scripts/weekly-beta/`: `launch.sh` (the herdr part),
   the timer and service, and `install.sh`. They need lingering and a running
   herdr server. If herdr is not up when the timer fires, the service retries
