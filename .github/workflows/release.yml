@@ -48,7 +48,7 @@ jobs:
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc
           version: "2.0"
@@ -129,7 +129,7 @@ jobs:
         run: sudo apt-get update -o Acquire::Retries=3
 
       - name: Install system deps
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gcc gcc-mingw-w64
           version: "2.0"
@@ -171,7 +171,7 @@ jobs:
             -ldflags="-w -s -H windowsgui -X main.AppVersion=${{ github.ref_name }}" \
             -o bin/KeyLint.exe .
       - name: Install NSIS
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: nsis
           version: "2.0"
@@ -180,7 +180,7 @@ jobs:
       # fetched through a script that refuses anything not signed by Microsoft.
       # See .claude/docs/versioning.md.
       - name: Install signature tooling
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: osslsigncode
           version: "2.0"
