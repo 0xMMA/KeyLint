@@ -140,6 +140,14 @@ export class WailsService implements OnDestroy {
   }
 
   /**
+   * Whether a Pyramidize shortcut is waiting to be handled. For the shell, which
+   * brings the page up but leaves the shortcut to it.
+   */
+  hasPendingPyramidize(): boolean {
+    return this.pyramidizePending;
+  }
+
+  /**
    * Whether a Pyramidize shortcut is waiting to be handled, and clears it: one
    * shortcut loads the clipboard once, on whichever side of the page's
    * subscription it arrived.

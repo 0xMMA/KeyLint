@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"keylint/internal/features/autostart"
 	"keylint/internal/logger"
 )
 
@@ -41,7 +42,13 @@ func optionsFor(goos, version string, show func()) *application.SingleInstanceOp
 	}
 	return &application.SingleInstanceOptions{
 		UniqueID: uniqueID,
-		OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+		OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+			// Windows got round to the sign-in entry after the user had
+			// started KeyLint by hand. Nobody asked for the window now.
+			if autostart.StartedAtSignIn(second.Args) {
+				logger.Info("instance: started at sign-in, already running")
+				return
+			}
 			// The arguments stay out of the log: they are not KeyLint's.
 			logger.Info("instance: started again, showing the running KeyLint")
 			// Not on this goroutine: it is the only one that takes further

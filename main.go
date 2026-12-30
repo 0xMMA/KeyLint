@@ -64,9 +64,7 @@ func main() {
 	flag.Bool("Embedding", false, "Started by Windows for a notification click (ignored)")
 	flag.Parse()
 
-	// Set once the window exists; a second start before that has nothing to
-	// show yet, and the window is about to open anyway.
-	var showWindow atomic.Pointer[func()]
+	var opener instance.Opener
 	instance.YieldForeground()
 	wailsApp := application.New(application.Options{
 		Name:        "KeyLint",
@@ -79,11 +77,7 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		// Ends this process here if KeyLint is already running.
-		SingleInstance: instance.Options(AppVersion, func() {
-			if show := showWindow.Load(); show != nil {
-				(*show)()
-			}
-		}),
+		SingleInstance: instance.Options(AppVersion, opener.Open),
 	})
 
 	services, err := app.InitializeApp(wailsApp, app.AppIcon(appIcon))
@@ -147,8 +141,8 @@ func main() {
 		e.Cancel()
 	})
 
-	show := func() { window.Show().Focus() }
-	showWindow.Store(&show)
+	opener.Attach(func() { window.Show().Focus() })
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { opener.Ready() })
 
 	logger.Info("window created")
 
@@ -228,8 +222,8 @@ func main() {
 			if err := services.Clipboard.CopyFromForeground(); err != nil {
 				logger.Warn("shortcut: CopyFromForeground failed", "err", err)
 			}
-			window.Show().Focus()
-			wailsApp.Event.Emit("shortcut:pyramidize", source)
+			opener.Open()
+			opener.WhenReady(func() { wailsApp.Event.Emit("shortcut:pyramidize", source) })
 		},
 	}
 	go func() {

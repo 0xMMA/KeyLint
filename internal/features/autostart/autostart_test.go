@@ -2,7 +2,9 @@ package autostart
 
 import (
 	"errors"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -69,6 +71,18 @@ func TestALocalBuildNeverRegistersItself(t *testing.T) {
 	s.Saved(false, true)
 	if len(reg.enabled) != 0 {
 		t.Error("a build from a working copy would start at every sign-in")
+	}
+}
+
+// The uninstaller knows the entry by its name only.
+func TestTheUninstallerRemovesTheEntry(t *testing.T) {
+	script, err := os.ReadFile("../../../build/windows/nsis/project.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "` + identifier + `"`
+	if !strings.Contains(string(script), want) {
+		t.Errorf("project.nsi lacks %s", want)
 	}
 }
 

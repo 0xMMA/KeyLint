@@ -1084,14 +1084,22 @@ export class SettingsComponent implements OnInit, OnDestroy {
    * which shows that it is working.
    */
   async recheckOllama(byUser = false): Promise<void> {
-    if (this.ollamaAsking) return;
+    if (this.ollamaAsking) {
+      // A click that brings the window back is a focus first, whose own check
+      // is running by now. The button shows that one as its own.
+      if (byUser) {
+        this.ollamaChecking = true;
+        this.cdr.detectChanges();
+      }
+      return;
+    }
     this.ollamaAsking = true;
     this.ollamaChecking = byUser;
     this.cdr.detectChanges();
     try {
       await this.loadModelList('ollama', this.modelLoadRound, true);
       // As for Claude Code: the problem the note was about is gone.
-      if (byUser && this.modelSource['ollama'] === 'live' && this.settings?.active_provider === 'ollama') {
+      if (this.modelSource['ollama'] === 'live' && this.settings?.active_provider === 'ollama') {
         this.dropSilentFixNote();
       }
     } finally {

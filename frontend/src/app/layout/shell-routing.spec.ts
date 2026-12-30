@@ -90,6 +90,25 @@ describe('ShellComponent — routing away from Settings', () => {
     expect(routedPages(el), 'Settings must not survive the navigation').toEqual(['enhance']);
   });
 
+  // KeyLint started at sign-in, hidden: the shortcut can be the first thing that
+  // happens, before the page has loaded far enough for the shell to listen.
+  it('opens Pyramidize for a shortcut pressed before the shell was there', async () => {
+    wailsMock.hasPendingPyramidize.mockReturnValue(true);
+    wailsMock.takePendingPyramidize.mockReturnValueOnce(true);
+    wailsMock.readClipboard.mockResolvedValue('text of the early shortcut');
+    const harness = await RouterTestingHarness.create('/');
+    for (let i = 0; i < 3; i++) {
+      await new Promise(resolve => setTimeout(resolve));
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+    }
+
+    expect(router.url).toBe('/enhance');
+    expect(routedPages(harness.fixture.nativeElement)).toEqual(['enhance']);
+    const page = harness.fixture.debugElement.query(By.directive(TextEnhancementComponent)).componentInstance as TextEnhancementComponent;
+    expect(page.originalTextView).toBe('text of the early shortcut');
+  });
+
   it('opens About again from the version link after another tab was picked (same URL)', async () => {
     const harness = await RouterTestingHarness.create();
     const fixture = harness.fixture;

@@ -1466,6 +1466,38 @@ describe('SettingsComponent — which provider is in use', () => {
       expect(fixture.componentInstance.optionsFor('ollama', 'fix').map(o => o.id)).toContain('llama3');
     });
 
+    it('the note about the failed fix goes once Ollama is found, whoever asked', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      fixture.componentInstance.silentFixNote = { title: 'Ollama is not running', message: 'Start it.', target: 'providers', source: '' } as never;
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(q('silent-fix-note')).not.toBeNull();
+
+      started();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+      expect(q('silent-fix-note')).toBeNull();
+    });
+
+    // The click that brings the window back is a focus first, then the click.
+    it('Check again shows that it works when the window focus asked first', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      let answer!: (list: unknown) => void;
+      wailsMock.refreshModels.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      const button = () => q('ollama-recheck')!.querySelector('button')!;
+
+      window.dispatchEvent(new Event('focus'));
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+      button().click();
+      expect(button().getAttribute('aria-busy')).toBe('true');
+      expect(wailsMock.refreshModels).toHaveBeenCalledTimes(1);
+
+      answer({ models: [], source: 'unreachable' });
+      await settle();
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+    });
+
     it('coming back to the window asks by itself', async () => {
       await render({ active: 'claude', ollamaSource: 'unreachable' });
       started();
