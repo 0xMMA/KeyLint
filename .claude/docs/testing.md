@@ -19,7 +19,7 @@ Runner: `@angular/build:unit-test` with `runner: vitest` (configured in `angular
 
 **DOM-first testing principle:** assert on what the user sees, not internal TypeScript state. Use `data-testid` attributes. Example: `el.querySelector('[data-testid="fix-output"]')?.value`.
 
-**Async component init:** after `fixture.detectChanges()`, always `await fixture.whenStable()` before querying DOM for async-loaded content.
+**Async component init:** `await settle(fixture)` (`src/testing/settle.ts`) before querying DOM for async-loaded content; `whenStable()` alone does not wait for a component's own promises.
 
 ## Backend (Go)
 

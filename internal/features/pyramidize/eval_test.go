@@ -284,6 +284,9 @@ func TestEvalPyramidize(t *testing.T) {
 		// verdict, not keyed (the CLI updates itself).
 		"claudeCodeVersion": cliVersionSpan(cliVersionAtStart, evalCLIVersion(provider, judgeProvider)),
 		"thinking":          pyramidizeThinking(provider),
+		// The output limit the pipeline ran with, null where none is sent.
+		// Reported, not keyed.
+		"maxTokens": llm.OutputLimit(provider, maxTokens),
 		"promptVariant":     effectiveVariant,
 		// Which prompt, not only which variant: reported, not keyed.
 		"promptHash": promptHash,

@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { ShellComponent } from './shell.component';
 import { WailsService } from '../core/wails.service';
 import { createWailsMock, defaultSettings, defaultUpdateInfo, defaultDevChannel } from '../../testing/wails-mock';
+import { settle } from '../../testing/settle';
 
 describe('ShellComponent — theme / body class', () => {
   let wailsMock: ReturnType<typeof createWailsMock>;
@@ -30,8 +31,7 @@ describe('ShellComponent — theme / body class', () => {
   async function createAndWait(theme_preference: string): Promise<ComponentFixture<ShellComponent>> {
     wailsMock.loadSettings.mockResolvedValue({ ...defaultSettings, theme_preference: theme_preference as never });
     const fixture = TestBed.createComponent(ShellComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
+    await settle(fixture);
     return fixture;
   }
 
@@ -55,7 +55,7 @@ describe('ShellComponent — theme / body class', () => {
 
     wailsMock.loadSettings.mockResolvedValue({ ...defaultSettings, theme_preference: 'light' });
     wailsMock._settingsChanged$.next();
-    await fixture.whenStable();
+    await settle(fixture);
 
     expect(document.documentElement.classList.contains('app-dark')).toBe(true);
   });
@@ -97,9 +97,7 @@ describe('ShellComponent — theme / body class', () => {
     wailsMock.getVersion.mockResolvedValue('4.1.7');
     const fixture = await createAndWait('dark');
     const el: HTMLElement = fixture.nativeElement;
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
     const footer = el.querySelector('[data-testid="version-footer"]');
     expect(footer).toBeTruthy();
     expect(footer!.textContent).toContain('v4.1.7');
@@ -118,9 +116,7 @@ describe('ShellComponent — theme / body class', () => {
     it(`shows version "${raw}" as "${shown}"`, async () => {
       wailsMock.getVersion.mockResolvedValue(raw);
       const fixture = await createAndWait('dark');
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
+      await settle(fixture);
       const text = fixture.nativeElement.querySelector('[data-testid="version-text"]')?.textContent?.trim();
       expect(text).toBe(shown);
     });
@@ -131,9 +127,7 @@ describe('ShellComponent — theme / body class', () => {
     wailsMock.checkForUpdate.mockResolvedValue({ ...defaultUpdateInfo, is_available: true, latest_version: '4.1.8' });
     const fixture = await createAndWait('dark');
     const el: HTMLElement = fixture.nativeElement;
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
     expect(el.querySelector('[data-testid="update-indicator"]')).toBeTruthy();
   });
 
@@ -142,9 +136,7 @@ describe('ShellComponent — theme / body class', () => {
     wailsMock.checkForUpdate.mockResolvedValue({ ...defaultUpdateInfo, is_available: false });
     const fixture = await createAndWait('dark');
     const el: HTMLElement = fixture.nativeElement;
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
     expect(el.querySelector('[data-testid="update-indicator"]')).toBeFalsy();
   });
 
@@ -156,9 +148,7 @@ describe('ShellComponent — theme / body class', () => {
       wailsMock.getBuildIdentity.mockResolvedValue({ ...identity });
       wailsMock.listDevBuilds.mockResolvedValue({ ...defaultDevChannel, current: { ...identity }, ...channel });
       const fixture = await createAndWait('dark');
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
+      await settle(fixture);
       return fixture.nativeElement;
     }
 
@@ -202,8 +192,18 @@ describe('ShellComponent — theme / body class', () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     wailsMock._shortcutPyramidize$.next('hotkey');
-    await fixture.whenStable();
+    await settle(fixture);
 
+    expect(navigateSpy).toHaveBeenCalledWith(['/enhance']);
+  });
+
+  // Nothing replays an event that arrives before anyone listens. The other
+  // tests here wait until the shell is up; this one is why it must not take
+  // its time: no await before the subscriptions in ngOnInit.
+  it('listens to the shortcut from the moment it is created', () => {
+    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    TestBed.createComponent(ShellComponent).detectChanges();
+    wailsMock._shortcutPyramidize$.next('hotkey');
     expect(navigateSpy).toHaveBeenCalledWith(['/enhance']);
   });
 
@@ -217,7 +217,7 @@ describe('ShellComponent — theme / body class', () => {
       id: 'silentfix-1', title: "Fix didn't run", body: 'No API key for Anthropic.',
       target: 'providers', detail: '', input: 'their going', output: '',
     });
-    await fixture.whenStable();
+    await settle(fixture);
 
     expect(wailsMock.readClipboard).not.toHaveBeenCalled();
     expect(wailsMock.enhance).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('ShellComponent — theme / body class', () => {
       id: 'silentfix-1', title: "Fix didn't run", body: "Claude Code CLI isn't signed in.",
       target: 'providers', detail: '', input: '', output: '',
     });
-    await fixture.whenStable();
+    await settle(fixture);
 
     expect(navigateSpy).toHaveBeenCalledWith(['/settings'], { queryParams: { tab: 'providers' }, onSameUrlNavigation: 'reload' });
   });
@@ -248,7 +248,7 @@ describe('ShellComponent — theme / body class', () => {
       id: 'silentfix-2', title: 'Fix took too long', body: 'The model took too long — try a shorter selection or a faster model.',
       target: 'fix', detail: 'Claude took too long to answer', input: 'their going', output: '',
     });
-    await fixture.whenStable();
+    await settle(fixture);
 
     expect(navigateSpy).toHaveBeenCalledWith(['/fix']);
   });
