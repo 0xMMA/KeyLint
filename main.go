@@ -147,7 +147,7 @@ func main() {
 	logger.Info("window created")
 
 	// Start the system tray.
-	services.Tray.Setup(window)
+	services.Tray.Setup(opener.Open)
 
 	// The silent fix (fix shortcut): runs in Go with the window hidden, marks
 	// the tray icon while it works, and reports a failure in one small
@@ -162,9 +162,9 @@ func main() {
 	})
 	toasts.OnActivate(func(id string) {
 		// The user clicked: bringing KeyLint forward is what they asked for.
-		window.Show().Focus()
+		opener.Open()
 		if n, ok := silentFix.Notice(id); ok {
-			wailsApp.Event.Emit("silentfix:open", n)
+			opener.WhenReady(func() { wailsApp.Event.Emit("silentfix:open", n) })
 		}
 	})
 

@@ -3,6 +3,7 @@ package instance
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestAnEarlyRequestIsCarriedOutOnceTheWindowExists(t *testing.T) {
@@ -21,6 +22,43 @@ func TestAnEarlyRequestIsCarriedOutOnceTheWindowExists(t *testing.T) {
 	o.Ready()
 	if !visible {
 		t.Error("the window stays hidden although it was asked for")
+	}
+}
+
+// Shown before Wails has registered it, the window is blank, and closing it ends
+// KeyLint instead of sending it to the tray.
+func TestTheWindowIsNotShownBeforeItsPage(t *testing.T) {
+	shown := 0
+	var o Opener
+	o.Attach(func() { shown++ })
+	o.Open()
+	o.Open()
+	if shown != 0 {
+		t.Fatal("shown while the page is still loading")
+	}
+	o.Ready()
+	if shown != 1 {
+		t.Errorf("shown %d times, want once", shown)
+	}
+}
+
+// A page that never loads must not leave KeyLint without a window for good.
+func TestTheWindowIsShownAnywayWhenThePageDoesNotCome(t *testing.T) {
+	shown := make(chan struct{}, 2)
+	o := Opener{patience: 10 * time.Millisecond}
+	o.Attach(func() { shown <- struct{}{} })
+	o.Open()
+	select {
+	case <-shown:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for the page")
+	}
+	// Late, but it came: the window is up already and is not raised again.
+	o.Ready()
+	select {
+	case <-shown:
+		t.Error("shown a second time")
+	case <-time.After(50 * time.Millisecond):
 	}
 }
 

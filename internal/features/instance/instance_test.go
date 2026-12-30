@@ -81,6 +81,6 @@ func TestWhichBuildsShareAnInstance(t *testing.T) {
 
 func TestNoGuardOnLinux(t *testing.T) {
 	if optionsFor("linux", "5.1.0", func() {}) != nil {
-		t.Error("the guard is on for Linux, where Wails v3.1.0 exits without a session bus")
+		t.Error("the guard is on for Linux")
 	}
 }

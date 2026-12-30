@@ -28,8 +28,9 @@ func Options(version string, show func()) *application.SingleInstanceOptions {
 }
 
 func optionsFor(goos, version string, show func()) *application.SingleInstanceOptions {
-	// Windows only. On Linux, a development platform here, Wails v3.1.0 ends
-	// the app when there is no session bus to hold the lock on.
+	// Windows only: it is the platform KeyLint is for, and Linux, where it is
+	// developed, does without. (Up to Wails v3.1.0 the app would also end there
+	// when it finds no session bus to hold the lock on.)
 	if goos != "windows" {
 		return nil
 	}
