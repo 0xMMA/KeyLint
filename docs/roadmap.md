@@ -1,7 +1,7 @@
 # KeyLint Roadmap
 
-> Last updated: 2026-12-19 (`v5.1.0` released, promoted from `v5.1.0-beta1`, the first weekly beta round; the weekly run now promotes when Michael says, in its tab, that he tested a beta) · Owner: Michael · Source of truth for priorities.
-> Tracking: each epic links to a GitHub issue. This file holds the *why* and the order; issues hold the *what*.
+> Last updated: 2026-12-30 (housekeeping: GitHub issues closed or moved to section 6). Before that 2026-12-19 (`v5.1.0` released, promoted from `v5.1.0-beta1`, the first weekly beta round; the weekly run now promotes when Michael says, in its tab, that he tested a beta) · Owner: Michael · Source of truth for priorities.
+> Tracking: this file, not GitHub issues. The issues were closed on 2026-12-30: done, or moved to [section 6](#6-open-bugs-and-follow-ups-moved-from-github-issues). Issue numbers stay as references to the detail.
 
 ---
 
@@ -15,12 +15,11 @@
 
 | Item | State |
 |---|---|
-| Latest release | `v4.4.3-beta` (2026-04-05) |
-| Last commit on `main` | 2026-09-18 — restart sprint (#39–#88) |
-| Build / tests | `go build -tags gtk3` ✅ · `go test -tags gtk3 ./internal/...` ✅ · Vitest 198/198 ✅ (2026-09-24) |
-| Open PR | #105 evals via Claude Code |
-| Open issues | April triage #21–#30 · shortcut robustness #42 #44 · #34 E3 · #35 E4 · #36 Fix page · #38 shell · #56 shell specs · #61 model-list refresh · #80 #83 Fix prompt |
-| Stale remote branches | `feat/pyramidize`, `fix/updater-platform-aware-install` (both already merged, safe to delete) |
+| Latest release | `v5.1.0` (2026-12-19) · beta `v5.1.1-beta1` (2026-12-25) |
+| Build / tests | CI green on `main` (2026-12-26) |
+| Open PRs | none (2026-12-30) |
+| Open issues | none; what is still open is in section 6 |
+| Remote branches | only `main` (merged branches deleted 2026-12-30) |
 
 **Stack drift since April** (Latest checked 2026-12-18):
 
@@ -137,7 +136,7 @@ Issue: #33 (closed). Follow-ups: #47 schema enforcement (closed, parked default-
    - **Measurement:** a run records the *resolved* ID, never the alias. The eval's `configKey` already names the model, so a silent generation change shows up as "not comparable" instead of looking like a prompt effect. The judge stays pinned to a dated snapshot: it is the instrument.
 
 #### E3 · Pyramidize v3: the user picks the form, one call writes it
-Issue: #34. **Re-scoped 2026-10-11 (Michael).** The original question (pipeline or one call for email) is answered: one call, see [ADR-002](pyramidize/adr-002-one-shot-vs-pipeline.md). What remains is a redesign of Pyramidize around that answer.
+Issue: #34 (closed 2026-12-30, the overhaul shipped; what is left is below). **Re-scoped 2026-10-11 (Michael).** The original question (pipeline or one call for email) is answered: one call, see [ADR-002](pyramidize/adr-002-one-shot-vs-pipeline.md). What remains is a redesign of Pyramidize around that answer.
 
 **Decisions (2026-10-11):**
 - **One call per run, always.** One prompt per target form (v3). No detect call, no self-QA, no refine pass, no quality threshold.
@@ -173,7 +172,7 @@ Issue: #34. **Re-scoped 2026-10-11 (Michael).** The original question (pipeline 
 Earlier E3 findings that still hold: the Fix suite is saturated and needs samples with headroom; structured output stays off until v3 is measured with and without it.
 
 #### E4 · Dependency upgrade wave
-Issue: #35.
+Issue: #35 (closed 2026-12-30, the wave is in; the GTK3 decision and TypeScript 7 stay below).
 
 Order matters:
 1. Wails: bump Go module to `v3.0.0-beta.25` **and** `@wailsio/runtime` to the same version; regenerate bindings; smoke test tray, window hide/show, events, Windows build. **Done (#95, shipped in v4.6.1-beta)** — bindings unchanged, clears the 8 go-git/go-billy govulncheck findings; Linux builds with `-tags gtk3` to keep the status quo; Windows smoke-tested by Michael. **Then v3.1.0 (2026-12-18):** the Go module, `@wailsio/runtime` (exact) and the `wails3` CLI in both workflows moved together. No KeyLint code changed; `wire_gen.go` and the existing bindings came out identical, and the generator now also writes `frontend/bindings/events/index.js` (a name constant per registered event, beta.33), committed so the drift check stays clean. What reaches KeyLint, all on Windows: the tray menu also opens from the keyboard (Win+B, then Shift+F10 or the Menu key send only `WM_CONTEXTMENU`, which v3.1.0 handles next to `WM_RBUTTONUP`; a mouse right-click already opened it in beta.25 and now runs the handler twice, the second call dropped by the popup menu's `isShowing` guard — upstream wailsapp/wails#6710, whose fix #6711 drops `WM_RBUTTONUP`, so re-check at the next bump), falls back to the cursor position when the icon sits in the Win11 hidden-icons flyout (beta.25 silently showed nothing there, for a left-click too) and opens on the icon's monitor; activating the window hands keyboard focus back to the page; Tab past the last control would now leave the page for the native window frame, where KeyLint has nothing to focus and keys go nowhere until the next Tab (upstream #3783) — `app-root` traps focus (`CdkTrapFocus`, guarded by `e2e/focus-wrap.spec.ts`), which keeps beta.25's wrap-around; a crashed WebView2 process is recovered by re-navigating or rebuilding the controller instead of leaving a blank window; COM reference-counting fixes (beta.29, a release could abort the app or fail an asset request), transient WebView2 COM errors in runtime calls handled (beta.33), the Explorer-restart debounce is 1 s rather than 1 µs, and the `applyDarkMode` crash when `uxtheme.dll` was unloaded is fixed (v3.0.0). Main-thread work posted before `Run` now waits for it instead of panicking (the tray's busy dot can be posted that early) — the flip side: an `InvokeSync` on the main goroutine before `Run` would now hang start-up silently; KeyLint has none. Go-side event listeners get events in emit order (KeyLint has none). govulncheck: no Wails finding before or after; `golang.org/x/crypto` 0.55 → 0.57 comes along and clears two `x/crypto/ssh` findings KeyLint never called. Checked 2026-12-18: four Wails v3 advisories cover beta.25, all fixed in beta.31 (so in v3.0.0), and none reaches KeyLint — GHSA-c8qg-xhgr-798r (Windows notifications run `$(…)` through PowerShell): KeyLint's toasts use go-toast's COM path directly, never Wails' notifications or a PowerShell fallback; GHSA-r7hq-45w4-mfcx (server-mode IPC): no server build ships (`task build:server` is Wails' template task, unused); GHSA-vfcr-9mmf-hc6m (macOS child frames): no macOS build, no iframes; GHSA-vwx8-cwg4-xx23 (`wails3 init -t` argument injection): CI's `wails3` CLI was in range until this bump, but nothing runs `init`. The repo's other advisories are filed against `wails/v2`.
@@ -189,10 +188,10 @@ Definition of done: CI green on Linux + Windows, `wails3 dev` works, one manual 
 ### P2 — polish and parity
 
 #### E5 · UI modernization and fixes
-- **Fix page redesign** (#36) — low-mid prio per Michael. Intent: it should feel like a tool, not two grey boxes. Direction to explore with `frontend-design`: input/result as one surface with a visible diff of what changed, provider/model chip, character count, keyboard hints (Ctrl+Enter), clear empty state, result actions (copy / paste back / undo).
+- **Fix page redesign** (#36) — **done with E11 (#123, `v4.7.0-beta`).** low-mid prio per Michael. Intent: it should feel like a tool, not two grey boxes. Direction to explore with `frontend-design`: input/result as one surface with a visible diff of what changed, provider/model chip, character count, keyboard hints (Ctrl+Enter), clear empty state, result actions (copy / paste back / undo).
 - **Input border glitch** (#37) — **fixed (#40)**: the `.app-dark` override gave `.p-select-label` an opaque background that painted over the parent's rounded corners. Underlying cause found and fixed with #28: `.app-dark` sat on `<body>`, but PrimeNG's component tokens are `:root` aliases that resolve on `<html>`, so they stayed light. The class now sits on `<html>`.
-- **Settings stays rendered after version click** (#38) — new, repro in the issue.
-- Existing April triage: #21 `vv` version prefix, #24 hide unimplemented themes, #26 toggle knob clipping, #28 global-instruction input light background, #29 Apply button focus, #27 side-by-side on wide screens.
+- **Settings stays rendered after version click** (#38) — **closed 2026-12-30, cause never confirmed.** Not reproduced outside the one Windows report; the suspect, a PrimeNG leave animation, went with E11. `e2e/router-leave-settings.spec.ts` guards the sequence. Reopen if it shows up again.
+- April triage: #21, #24, #26, #28, #29 done (#94); #27 side-by-side is in section 6.
 
 #### E6 · Bedrock end-to-end UI (#23) — shipped (#135, merged 2026-10-16), checked on Windows with a live key. Closes #22. **In `v5.0.0`. Decided 2026-10-15 (Michael): the user chooses how to connect, either a Bedrock API key (in the OS keyring like the other keys) or the AWS sign-in already on the machine (profile or SSO, nothing stored by KeyLint), plus a region. Routing is the user's explicit choice, clearly explained: keep the text in the region's geography (preselected) or worldwide (says it can leave, and that it is somewhat cheaper — Anthropic: regional endpoints carry a 10% premium over global).**
 - [x] **Built:** provider `bedrock` (`internal/llm/bedrock.go`) on **bedrock-runtime** `InvokeModel` through the Anthropic SDK's `bedrock.WithConfig` (SigV4 or a bearer key), sharing the Anthropic client's request, retry and reply handling. Not bedrock-mantle: the AWS model cards (read 2026-10-15) serve Haiku 5.5 and Sonnet 5.5 in-region on mantle only in us-gov-west-1, and on bedrock-runtime only through a cross-region inference profile.
@@ -268,7 +267,7 @@ The Fix page redesign (#36, E5) is the natural first screen for the new look.
 - [x] Add `gomod` and `npm` to Dependabot (#89) — monthly (weekly on Fridays since 2026-12-18, for the weekly beta), grouped, 7-day npm cooldown (`packageManager` moved to npm 11.19 so it covers transitive packages too). It does **not** surface the drift that prompted this item: Wails is ignored on both sides, and framework majors (Angular, TypeScript, Tailwind; PrimeNG until E11 removed it) are blocked because they need `ng update` and a visual check. The quarterly check above surfaces those. Security updates skip the ignores, so an advisory can still arrive as a PR — as a notice, not merge-on-green. openai-go is ignored by name (no range) until #116 so its advisories still arrive
 - [x] `MicrosoftEdgeWebview2Setup.exe` was curled from a redirector with no checksum or signature check and bundled into the installer users run — now `scripts/fetch-webview2.sh` refuses any file without a valid Microsoft signature, in both `release.yml` and `build-linux.yml` (#66, #74)
 - [ ] Branch protection on `main` (required checks incl. `e2e`, `test` with race detector, bindings drift) — Michael, repo settings
-- [ ] Shortcut robustness under rapid input (#42, #44) after #31 lands
+- [ ] Shortcut robustness under rapid input (#42 done: `deliver` never blocks the hook thread; the rest of #44 is in section 6)
   - [x] Stuck modifier (2026-12-18, Michael on Windows: Ctrl+G reached Notepad as its own Go To until Ctrl/Shift were pressed again). Windows does not call a low-level hook for input to an elevated window (Task Manager, a UAC prompt) or on the secure desktop, so a modifier's key-up could go unseen and the tracked state stuck; an exact match then failed. The hook now reads the held modifiers (`GetAsyncKeyState`) when a trigger key goes down (`modState.sync`, `internal/features/shortcut/modifiers.go`). The same stale state made a plain G match Ctrl+G when Ctrl was the stuck one: the letter was swallowed and a fix ran; gone with it. Windows' key state includes injected input, so KeyLint's own Ctrl+C/Ctrl+V reads as "Ctrl up" while the user still holds it; `modState.injected` keeps such a modifier until the user's next event for it (else a slow second tap of the default double tap typed "g" over the selection — found in review). Whether the user holds it is read from Windows' key state inside the hook, before KeyLint's own event updates it — not from the tracked state, which Send back (a paste with no trigger key before it) could meet stale and would then pin (second review). Left open: a modifier held from KeyLint's own copy or paste and released on the secure desktop or in an elevated window stays held until pressed again. The stuck-modifier part is confirmed on Windows with the PR build (Michael, 2026-12-18); the own-input part only by its tests (`modifiers_test.go`, each checked against a mutation). A resync that changes the state, or keeps a modifier for KeyLint's own input, logs `shortcut: modifiers resynced` (Info).
   - [ ] The double-tap and independent state machines in `service_windows.go` have no tests: CI cross-compiles Windows but runs nothing there, and only `modState` (resync, own input) is platform-neutral. Move the match decisions into a pure function and test the sequences — stale Shift then Ctrl+G, stale Ctrl then plain G, Ctrl held across KeyLint's own copy, a slow double tap, a lost trigger key-up (independent mode fires the pending action on the next plain G key-up anywhere; double-tap mode eats one G press — older than #146).
   - Accepted risk (#146): software that blocks `GetAsyncKeyState` for other processes (some anti-keyloggers) makes every combo with a modifier stop matching, as if nothing were held. Before #146 the hook's own tracking did not depend on it. No report so far; the Info log line above would show it as every trigger resynced to `none`.
@@ -279,7 +278,36 @@ The Fix page redesign (#36, E5) is the natural first screen for the new look.
 - [ ] Pyramidize history: the hover preview's "Revert to here" cannot be reached; the pinned (clicked) preview's can. Carried over unchanged through E11
 - [ ] Settings › AI providers: cancelling a key edit drops the focus to `<body>` instead of returning it to the Edit button. Carried over unchanged through E11
 - [x] Pyramidize quality threshold: the control is gone from the Pyramidize page (owner decision 2026-10-11, per [ADR-002](pyramidize/adr-002-one-shot-vs-pipeline.md) §5 — it can never act on email v2, the type users most likely restructure). Go's pipeline always uses the default 0.65 (`settings.DefaultQualityThreshold`) and ignores a value still in `settings.json`, and the `GetQualityThreshold`/`SetQualityThreshold` bindings stay; nothing in the UI sets it any more. **Since v3 (ADR-003) there is no refine pass for it to steer; the bindings are gone, the settings field stays inert.** Its place under the Model picker went to an Effort picker
-- [ ] keylint.io's Download links (`/releases/latest`) land on v3.5.0 (FixMyTex): GitHub skips pre-releases there, and every 4.x is one. **Decided 2026-10-11 (Michael):** stays until the first stable release; the website PR #126 (Claude Code CLI provider, new screenshots, Pyramidize demo) waits for it as a draft. After publishing that release, check `curl -sI https://github.com/0xMMA/KeyLint/releases/latest` lands on it, then merge #126
+- [x] keylint.io's Download links (`/releases/latest`) land on v3.5.0 (FixMyTex): GitHub skips pre-releases there, and every 4.x is one. **Decided 2026-10-11 (Michael):** stays until the first stable release; the website PR #126 (Claude Code CLI provider, new screenshots, Pyramidize demo) waits for it as a draft. After publishing that release, check `curl -sI https://github.com/0xMMA/KeyLint/releases/latest` lands on it, then merge #126 **Done:** #126 merged 2026-10-16; the link resolves to `v5.1.0` (checked 2026-12-30).
 - [x] Pyramidize at ~700 px window width: the options column does not collapse, so the editor gets cramped. Seen in the E11 check, not fixed there. **Gone with E3 phase 3:** there is no options column any more
 - [ ] Pyramidize request overrides that nothing sends any more: `PyramidizeRequest.Effort` and `EffortNone`, and `Provider`/`Model`/`Effort` on `RefineGlobalRequest` and `SpliceRequest` (the app sends `''` since the choice page, the CLI does neither refine nor splice and has no `--effort`). Remove them and regenerate the bindings; `Provider`/`Model` on `PyramidizeRequest` stay (CLI `--provider`/`--model`, the eval). Found in the review of #131
 - [x] CLI `-pyramidize` has no `--effort` flag, so the CLI always uses the Settings effort while the GUI can override it per session. **Moot since E3 phase 3:** the GUI takes effort from Settings too
+
+---
+
+## 6. Open bugs and follow-ups (moved from GitHub issues)
+
+Moved on 2026-12-30, each checked against the code that day. The linked issue is closed but keeps the full analysis.
+
+**Bugs**
+- [ ] **Settings can be overwritten with defaults** (#112): when `SettingsService.Get()` fails, `WailsService.loadSettings()` answers with `BROWSER_MODE_DEFAULTS`, and the settings page saves that object over the real values. In the desktop app a failed read should show an error and block Save.
+- [ ] **Clipboard read has no size bound on Windows** (#98): `clipboard/service_windows.go` walks the buffer to a NUL. Text without one reads past the allocation, at worst a crash. Bound it with `GlobalSize`.
+- [ ] **No single-instance guard** (#113): a toast click can in rare cases start a second KeyLint, and with it a second keyboard hook. Named mutex, activation forwarded to the running instance.
+- [ ] **Shortcut recorder and QWERTZ** (#115): the recorder stores `event.key`, the hook matches virtual-key codes. Check Y/Z on a German layout, record from `event.code` or map consistently.
+- [ ] **Hook teardown and cross-thread access** (rest of #44): `Unregister` posts no `WM_QUIT`, so the locked message-loop thread stays; `threadID` and `hookH` are touched from other threads. A Pyramidize press during a running silent fix still copies and takes the focus. The missing state-machine tests are in section 5.
+- [ ] **Retry after a stalled response body** (#118): the Anthropic SDK retries a failed body read, but `httpAttempts` only sees timeouts up to the headers, so a second full attempt can overrun the Fix budget. Rare, untested.
+- [ ] **Fix prompt** (#80): deliberate code-switching is translated, and `markdown-struktur` and `en-german-word-ersetzen` went from 3/3 to 1/3 with #82. Measured on Haiku 4.5; the default is the `haiku` alias (Haiku 5.5) since 2026-10-08, so measure first. Numbers in `docs/fix/quality-status.md`. Eval-gated.
+
+**Held dependency**
+- [ ] **openai-go stays at 3.68** (#116): from 3.69 it refuses plain HTTP with a key, which breaks Ollama. Lift the ignore in `.github/dependabot.yml` with the fix.
+
+**Improvements**
+- [ ] Output guard for the Fix path (#83): three attempts measured and removed. Read the issue before a fourth, it lists what each got wrong and what the next one needs.
+- [ ] Refresh for the model lists in Settings (#61): after starting Ollama the list stays stale until the page is left. Button, refetch on focus, or both: Michael's call.
+- [ ] Original next to the result on wide screens (#27): written for the old tabbed page; the idea still applies to the Result step.
+- Light theme (#25): E7.
+
+**Tests and tooling**
+- [ ] Shell specs depend on the number of microtasks in `ngOnInit` (#56): one extra `await` before the subscriptions turns one spec red, three turn 22 red (measured 2026-12-30).
+- [ ] `summary.json` does not record the pipeline's `max_tokens` (rest of #96; the prompt hash and the judge's limit are in).
+- [ ] Update installers stay in the temp directory (#97): on Windows after every update, and from the updater tests.
