@@ -26,18 +26,20 @@ import { formatTraceTime, type TraceEntry } from '../trace-entry';
           <kl-button data-testid="trace-peek-close" variant="ghost" size="sm" icon="x" iconOnly ariaLabel="Close snapshot"
             (click)="closed.emit()" />
         } @else {
-          <span class="pz-peek-meta">Click to pin</span>
+          <span class="pz-peek-meta">Click to pin or revert</span>
         }
       </header>
       <pre class="pz-peek-content" data-testid="trace-peek-content">{{ entry().snapshot }}</pre>
-      <footer class="pz-peek-foot">
-        <kl-button data-testid="trace-revert-btn" variant="danger" icon="rotate-ccw" (click)="revert.emit()">
-          Revert to here
-        </kl-button>
-        @if (pinned()) {
+      <!-- Pinned only: a hover preview is gone before the pointer or the
+           focus could reach a button in it. -->
+      @if (pinned()) {
+        <footer class="pz-peek-foot">
+          <kl-button data-testid="trace-revert-btn" variant="danger" icon="rotate-ccw" (click)="revert.emit()">
+            Revert to here
+          </kl-button>
           <kl-button #closeBtn data-testid="trace-peek-done" variant="quiet" (click)="closed.emit()">Close</kl-button>
-        }
-      </footer>
+        </footer>
+      }
     </section>
   `,
   styles: [`

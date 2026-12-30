@@ -1416,6 +1416,102 @@ describe('SettingsComponent — which provider is in use', () => {
     expect(q('provider-not-ready-openai')).toBeNull();
   });
 
+  it('gives the focus back to Edit key when the edit is cancelled or saved', async () => {
+    await render({ active: 'claude', keys: { claude: 'keyring' } });
+    // Focus only lands in a document.
+    document.body.appendChild(el);
+    try {
+      const edit = () => q('key-edit-claude')!.querySelector('button')!;
+      for (const leave of [
+        () => q('key-cancel-claude')!.querySelector('button')!.click(),
+        () => q('key-input-claude')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+        () => {
+          const input = q('key-input-claude') as HTMLInputElement;
+          input.value = 'sk-new';
+          input.dispatchEvent(new Event('input'));
+          fixture.detectChanges();
+          q('key-save-claude')!.querySelector('button')!.click();
+        },
+      ]) {
+        edit().click();
+        await settle();
+        expect(document.activeElement).toBe(q('key-input-claude'));
+        leave();
+        await settle();
+        expect(q('key-input-claude')).toBeNull();
+        expect(document.activeElement).toBe(edit());
+      }
+    } finally {
+      el.remove();
+    }
+  });
+
+  // #61: after starting Ollama the card kept saying it was not running until
+  // the page was left and opened again.
+  describe('Ollama started while Settings is open', () => {
+    const started = () => wailsMock.refreshModels.mockResolvedValue({
+      ...defaultModelList, models: [{ ...defaultModelList.models[0], id: 'llama3' }], source: 'live',
+    });
+
+    it('Check again asks past the cached failure and shows what it found', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      expect(q('provider-not-ready-ollama')).not.toBeNull();
+      started();
+      q('ollama-recheck')!.querySelector('button')!.click();
+      await settle();
+
+      expect(wailsMock.refreshModels).toHaveBeenCalledWith('ollama');
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+      expect(q('provider-not-ready-ollama')).toBeNull();
+      expect(fixture.componentInstance.optionsFor('ollama', 'fix').map(o => o.id)).toContain('llama3');
+    });
+
+    it('the note about the failed fix goes once Ollama is found, whoever asked', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      fixture.componentInstance.silentFixNote = { title: 'Ollama is not running', message: 'Start it.', target: 'providers', source: '' } as never;
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(q('silent-fix-note')).not.toBeNull();
+
+      started();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+      expect(q('silent-fix-note')).toBeNull();
+    });
+
+    // The click that brings the window back is a focus first, then the click.
+    it('Check again shows that it works when the window focus asked first', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      let answer!: (list: unknown) => void;
+      wailsMock.refreshModels.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      const button = () => q('ollama-recheck')!.querySelector('button')!;
+
+      window.dispatchEvent(new Event('focus'));
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+      button().click();
+      expect(button().getAttribute('aria-busy')).toBe('true');
+      expect(wailsMock.refreshModels).toHaveBeenCalledTimes(1);
+
+      answer({ models: [], source: 'unreachable' });
+      await settle();
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+    });
+
+    it('coming back to the window asks by itself', async () => {
+      await render({ active: 'claude', ollamaSource: 'unreachable' });
+      started();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+
+      // Found: from here on there is nothing to look for.
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(wailsMock.refreshModels).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('says when an environment variable supplies the key, and which one', async () => {
     await render({ active: 'claude', keys: { claude: 'env' } });
 

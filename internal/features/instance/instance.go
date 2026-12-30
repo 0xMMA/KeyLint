@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"keylint/internal/features/autostart"
 	"keylint/internal/logger"
 )
 
@@ -27,8 +28,9 @@ func Options(version string, show func()) *application.SingleInstanceOptions {
 }
 
 func optionsFor(goos, version string, show func()) *application.SingleInstanceOptions {
-	// Windows only. On Linux, a development platform here, Wails v3.1.0 ends
-	// the app when there is no session bus to hold the lock on.
+	// Windows only: it is the platform KeyLint is for, and Linux, where it is
+	// developed, does without. (Up to Wails v3.1.0 the app would also end there
+	// when it finds no session bus to hold the lock on.)
 	if goos != "windows" {
 		return nil
 	}
@@ -41,7 +43,13 @@ func optionsFor(goos, version string, show func()) *application.SingleInstanceOp
 	}
 	return &application.SingleInstanceOptions{
 		UniqueID: uniqueID,
-		OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+		OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+			// Windows got round to the sign-in entry after the user had
+			// started KeyLint by hand. Nobody asked for the window now.
+			if autostart.StartedAtSignIn(second.Args) {
+				logger.Info("instance: started at sign-in, already running")
+				return
+			}
 			// The arguments stay out of the log: they are not KeyLint's.
 			logger.Info("instance: started again, showing the running KeyLint")
 			// Not on this goroutine: it is the only one that takes further

@@ -295,6 +295,7 @@ export async function installFakeBackend(page: Page, state: FakeBackendState): P
         }
         return json(state.bedrockTestAnswer);
       case 'ListModels':
+      case 'RefreshModels':
         state.listModelsCalls.push(args[0] as string);
         return json({
           models: state.modelLists[args[0] as string] ?? [],

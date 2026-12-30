@@ -36,8 +36,8 @@ func NewService(app *application.App, icon []byte) *Service {
 }
 
 // Setup initialises the system tray with menu items.
-// window is used to show/focus the main window from tray interactions.
-func (s *Service) Setup(window application.Window) {
+// open brings the main window up; it may be called before there is one.
+func (s *Service) Setup(open func()) {
 	tray := s.app.SystemTray.New()
 	tray.SetLabel("KeyLint")
 	tray.SetTooltip(tooltip)
@@ -48,7 +48,7 @@ func (s *Service) Setup(window application.Window) {
 	menu := s.app.NewMenu()
 	menu.Add("Open KeyLint").OnClick(func(ctx *application.Context) {
 		logger.Info("tray: open clicked")
-		window.Show().Focus()
+		open()
 	})
 	menu.AddSeparator()
 	menu.Add("Exit").OnClick(func(ctx *application.Context) {
@@ -61,7 +61,7 @@ func (s *Service) Setup(window application.Window) {
 		tray.OpenMenu()
 	})
 	tray.OnDoubleClick(func() {
-		window.Show().Focus()
+		open()
 	})
 
 	s.mu.Lock()

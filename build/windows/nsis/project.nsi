@@ -128,6 +128,10 @@ Section "uninstall"
     # harmless keys stay behind.
     DeleteRegKey HKCU "Software\Classes\AppUserModelId\${INFO_PRODUCTNAME}"
     DeleteRegKey HKCU "Software\Classes\CLSID\{CEF3EFCF-75E1-4709-9868-A73D680E3BEE}"
+    # "Start on boot" (internal/features/autostart), and what Task Manager
+    # remembers about it. Same user caveat as above.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KeyLint"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "KeyLint"
     # The toast icon the app writes to its user's cache (os.UserCacheDir).
     # RMDir without /r: the folder goes only if nothing else is in it.
     SetShellVarContext current

@@ -37,6 +37,17 @@ func TestASecondStartShowsTheRunningKeyLint(t *testing.T) {
 	}
 }
 
+func TestTheSignInEntryDoesNotBringARunningKeyLintUp(t *testing.T) {
+	shown := make(chan struct{}, 1)
+	opts := optionsFor("windows", "5.1.0", func() { shown <- struct{}{} })
+	opts.OnSecondInstanceLaunch(application.SecondInstanceData{Args: []string{"KeyLint.exe", "autostart"}})
+	select {
+	case <-shown:
+		t.Error("the window came up although nobody asked for it")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 // The installer runs as administrator. A KeyLint it starts itself is elevated
 // too, and Windows keeps an ordinary start from reaching that one: the second
 // start would end without a window or a word.
@@ -70,6 +81,6 @@ func TestWhichBuildsShareAnInstance(t *testing.T) {
 
 func TestNoGuardOnLinux(t *testing.T) {
 	if optionsFor("linux", "5.1.0", func() {}) != nil {
-		t.Error("the guard is on for Linux, where Wails v3.1.0 exits without a session bus")
+		t.Error("the guard is on for Linux")
 	}
 }

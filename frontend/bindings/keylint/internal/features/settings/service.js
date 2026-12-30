@@ -115,6 +115,18 @@ export function ListModels(provider) {
 }
 
 /**
+ * RefreshModels asks the provider again, past the cache: the user acted on what
+ * the last answer said — started Ollama, pulled a model — and says so (#61).
+ * @param {string} provider
+ * @returns {$CancellablePromise<llm$0.ModelList>}
+ */
+export function RefreshModels(provider) {
+    return $Call.ByID(3084146919, provider).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType5($result);
+    }));
+}
+
+/**
  * ResetToDefaults resets settings to their default values and saves to disk.
  * 
  * What makes the app work survives: API keys stay in the keyring, the setup

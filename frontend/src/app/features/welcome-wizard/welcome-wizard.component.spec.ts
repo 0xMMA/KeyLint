@@ -103,6 +103,15 @@ describe('WelcomeWizardComponent', () => {
       expect(router.navigate).toHaveBeenCalledWith(['/']);
       expect(wails.setActiveProvider).not.toHaveBeenCalled();
     });
+
+    // The shortcut works during setup already, but there is no page for it yet.
+    // Left waiting, it would open Pyramidize with whatever is copied by then.
+    it('forgets a Pyramidize shortcut pressed during setup', async () => {
+      await click('wizard-skip');
+      expect(wails.takePendingPyramidize).toHaveBeenCalled();
+      expect(wails.takePendingPyramidize.mock.invocationCallOrder[0])
+        .toBeLessThan(vi.mocked(router.navigate).mock.invocationCallOrder[0]);
+    });
   });
 
   describe('provider choice', () => {

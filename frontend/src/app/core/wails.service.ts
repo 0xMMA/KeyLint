@@ -140,6 +140,14 @@ export class WailsService implements OnDestroy {
   }
 
   /**
+   * Whether a Pyramidize shortcut is waiting to be handled. For the shell, which
+   * brings the page up but leaves the shortcut to it.
+   */
+  hasPendingPyramidize(): boolean {
+    return this.pyramidizePending;
+  }
+
+  /**
    * Whether a Pyramidize shortcut is waiting to be handled, and clears it: one
    * shortcut loads the clipboard once, on whichever side of the page's
    * subscription it arrived.
@@ -272,6 +280,15 @@ export class WailsService implements OnDestroy {
   listModels(provider: string): Promise<ModelList> {
     try {
       return SettingsService.ListModels(provider).catch(() => emptyModelList());
+    } catch {
+      return Promise.resolve(emptyModelList());
+    }
+  }
+
+  /** listModels, but past the backend's cache: the provider is asked again. */
+  refreshModels(provider: string): Promise<ModelList> {
+    try {
+      return SettingsService.RefreshModels(provider).catch(() => emptyModelList());
     } catch {
       return Promise.resolve(emptyModelList());
     }
