@@ -13,6 +13,7 @@ import (
 	"keylint/internal/cli"
 	"keylint/internal/features/autostart"
 	"keylint/internal/features/enhance"
+	"keylint/internal/features/instance"
 	featurelogger "keylint/internal/features/logger"
 	"keylint/internal/features/notify"
 	"keylint/internal/features/pyramidize"
@@ -63,6 +64,10 @@ func main() {
 	flag.Bool("Embedding", false, "Started by Windows for a notification click (ignored)")
 	flag.Parse()
 
+	// Set once the window exists; a second start before that has nothing to
+	// show yet, and the window is about to open anyway.
+	var showWindow atomic.Pointer[func()]
+	instance.YieldForeground()
 	wailsApp := application.New(application.Options{
 		Name:        "KeyLint",
 		Description: "AI-powered text enhancement",
@@ -73,6 +78,12 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
+		// Ends this process here if KeyLint is already running.
+		SingleInstance: instance.Options(AppVersion, func() {
+			if show := showWindow.Load(); show != nil {
+				(*show)()
+			}
+		}),
 	})
 
 	services, err := app.InitializeApp(wailsApp, app.AppIcon(appIcon))
@@ -135,6 +146,9 @@ func main() {
 		window.Hide()
 		e.Cancel()
 	})
+
+	show := func() { window.Show().Focus() }
+	showWindow.Store(&show)
 
 	logger.Info("window created")
 
@@ -202,24 +216,25 @@ func main() {
 		logger.Info("shortcut: registered", "mode", updated.ShortcutMode, "fix", updated.ShortcutFix)
 	})
 
-	// Forward classified shortcut events to the frontend.
+	// Run what each detected shortcut stands for.
+	handlers := shortcut.Handlers{
+		// Captures the source window and copies itself — unless a fix is
+		// already running, in which case the press is dropped without
+		// touching the clipboard.
+		Fix:        func() { silentFix.Trigger() },
+		FixRunning: silentFix.Running,
+		Pyramidize: func(source string) {
+			pyramidizeSvc.CaptureSourceApp()
+			if err := services.Clipboard.CopyFromForeground(); err != nil {
+				logger.Warn("shortcut: CopyFromForeground failed", "err", err)
+			}
+			window.Show().Focus()
+			wailsApp.Event.Emit("shortcut:pyramidize", source)
+		},
+	}
 	go func() {
 		for event := range services.Shortcut.Triggered() {
-			logger.Info("shortcut: action", "action", event.Action, "source", event.Source)
-			switch event.Action {
-			case "fix":
-				// Captures the source window and copies itself — unless a
-				// fix is already running, in which case the press is dropped
-				// without touching the clipboard.
-				silentFix.Trigger()
-			case "pyramidize":
-				pyramidizeSvc.CaptureSourceApp()
-				if err := services.Clipboard.CopyFromForeground(); err != nil {
-					logger.Warn("shortcut: CopyFromForeground failed", "err", err)
-				}
-				window.Show().Focus()
-				wailsApp.Event.Emit("shortcut:pyramidize", event.Source)
-			}
+			shortcut.Route(event, handlers)
 		}
 	}()
 

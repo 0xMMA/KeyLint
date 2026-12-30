@@ -2242,3 +2242,76 @@ describe('SettingsComponent — OpenRouter', () => {
     expect(q('effort-note')?.textContent).toMatch(/reasoning/);
   });
 });
+
+// #112: loadSettings used to answer a failed read with built-in defaults, and
+// Save then wrote those over the user's real settings.
+describe('SettingsComponent when the settings cannot be read', () => {
+  let wailsMock: ReturnType<typeof createWailsMock>;
+  let fixture: ComponentFixture<SettingsComponent>;
+  let el: HTMLElement;
+
+  // Zoneless: a plain field set from a promise does not mark the view.
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise(r => setTimeout(r));
+    }
+  };
+  const click = (testid: string) =>
+    el.querySelector<HTMLButtonElement>(`[data-testid="${testid}"] button`)!.click();
+
+  beforeEach(async () => {
+    wailsMock = createWailsMock();
+    wailsMock.getKeyStatus.mockResolvedValue({ ...defaultKeyStatus });
+    await TestBed.configureTestingModule({
+      imports: [SettingsComponent],
+      providers: [
+        { provide: WailsService, useValue: wailsMock },
+        { provide: ActivatedRoute, useValue: makeActivatedRoute() },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(SettingsComponent);
+    el = fixture.nativeElement;
+  });
+
+  it('says so and offers no form, so nothing can be saved over them', async () => {
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    await settle();
+
+    const error = el.querySelector('[data-testid="settings-load-error"]');
+    expect(error?.textContent).toContain('could not read your settings');
+    expect(error?.textContent).toContain('bridge gone');
+    expect(el.querySelector('[data-testid="save-btn"]')).toBeNull();
+    expect(el.querySelector('kl-tabs')).toBeNull();
+    expect(wailsMock.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows the form once Try again gets through', async () => {
+    wailsMock.loadSettings.mockRejectedValueOnce(new Error('bridge gone'));
+    wailsMock.loadSettings.mockResolvedValue({ ...defaultSettings, log_level: 'debug' });
+    await settle();
+    click('settings-reload-btn');
+    await settle();
+
+    expect(el.querySelector('[data-testid="settings-load-error"]')).toBeNull();
+    expect(el.querySelector('kl-tabs')).toBeTruthy();
+    expect(fixture.componentInstance.settings?.log_level).toBe('debug');
+  });
+
+  it('drops the old form when a reset worked but the result cannot be read', async () => {
+    wailsMock.loadSettings.mockResolvedValueOnce({ ...defaultSettings, log_level: 'debug' });
+    await settle();
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    await fixture.componentInstance.resetToDefaults();
+    await settle();
+
+    expect(wailsMock.resetSettings).toHaveBeenCalled();
+    const error = el.querySelector('[data-testid="settings-load-error"]')!.textContent;
+    expect(error).toContain('were reset');
+    expect(error).not.toContain('not touched');
+    // Saving the form from before would undo the reset.
+    expect(el.querySelector('[data-testid="save-btn"]')).toBeNull();
+  });
+});

@@ -132,7 +132,7 @@ generated notes the same way.
 always offers "Back to latest release", says when a release came out after the
 running build, and when a PR build's release is gone offers main or the latest
 release. One click each; nothing installs on its own. Only builds that passed
-`test` and `e2e` are published.
+`test`, `test-windows` and `e2e` are published.
 
 **Trust model** — written out above `publish-dev-build` in `build-linux.yml`:
 only that job and the cleanup job have `contents: write`, neither runs code from

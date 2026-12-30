@@ -61,6 +61,16 @@ interface ProviderKey {
   template: `
     <div class="settings-page">
       <h1 class="m-0 mb-2 text-2xl font-bold tracking-tight text-fg-strong">Settings</h1>
+      @if (loadError) {
+        <div class="mt-4 flex flex-col items-start gap-4">
+          <kl-message data-testid="settings-load-error" severity="error">
+            <span>{{ loadErrorAfterReset
+              ? 'Your settings were reset, but KeyLint could not read them back.'
+              : 'KeyLint could not read your settings, so there is nothing to change here right now. Your saved settings were not touched.' }} ({{ loadError }})</span>
+          </kl-message>
+          <kl-button data-testid="settings-reload-btn" icon="refresh-cw" loadingLabel="Trying again…" [loading]="reloading" (click)="reload()">Try again</kl-button>
+        </div>
+      }
       @if (settings) {
         <kl-tabs [(value)]="activeTab" ariaLabel="Settings sections">
           <kl-tab value="general">General</kl-tab>
@@ -420,6 +430,11 @@ interface ProviderKey {
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   settings: AppSettings | null = null;
+  /** Why the settings could not be read, or ''. Set, there is no form. */
+  loadError = '';
+  /** The read that failed was the one after Reset to defaults. */
+  loadErrorAfterReset = false;
+  reloading = false;
   saved = false;
   keyError = '';
   /** Two-way bound to the tabs, so the General tab's pointer can switch it. */
@@ -548,7 +563,22 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       }
     }));
-    this.settings = await this.wails.loadSettings();
+    await this.loadPage();
+  }
+
+  /**
+   * Reads the settings and everything the page shows beside them. When the
+   * settings cannot be read there is no form: one filled with anything else
+   * would be saved over the user's own (#112).
+   */
+  private async loadPage(): Promise<void> {
+    try {
+      this.settings = await this.wails.loadSettings();
+    } catch (e) {
+      this.showLoadError(e);
+      return;
+    }
+    this.loadError = '';
     this.savedOllamaURL = this.settings?.providers?.ollama_url ?? '';
     this.bedrockConnection = bedrockConnectionOf(this.settings);
     this.log.info('settings: loaded');
@@ -569,6 +599,26 @@ export class SettingsComponent implements OnInit, OnDestroy {
     // Same for the model lists: a round trip per provider (OpenRouter's only
     // while it is the one in use; see listsNow).
     void this.loadModelOptions();
+  }
+
+  private showLoadError(e: unknown, afterReset = false): void {
+    this.settings = null;
+    this.loadErrorAfterReset = afterReset;
+    this.loadError = e instanceof Error ? e.message : String(e);
+    this.log.error(`settings: load failed: ${this.loadError}`);
+    if (!this.destroyed) this.cdr.detectChanges();
+  }
+
+  /** "Try again" on the load error. */
+  async reload(): Promise<void> {
+    this.reloading = true;
+    this.cdr.detectChanges();
+    try {
+      await this.loadPage();
+    } finally {
+      this.reloading = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+    }
   }
 
   ngOnDestroy(): void {
@@ -1203,9 +1253,17 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.saveError = '';
     try {
       await this.wails.resetSettings();
-      this.settings = await this.wails.loadSettings();
     } catch (e) {
       this.saveError = `Could not reset settings: ${e instanceof Error ? e.message : String(e)}`;
+      this.formBusy = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+      return;
+    }
+    try {
+      this.settings = await this.wails.loadSettings();
+    } catch (e) {
+      // The reset is done; saving the form from before would undo it.
+      this.showLoadError(e, true);
       return;
     } finally {
       this.formBusy = false;

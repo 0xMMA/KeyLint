@@ -72,6 +72,8 @@ changed with it, and the builder sets neither:
 
 Settings tests use `XDG_CONFIG_HOME` env override to redirect file I/O to a temp dir.
 
+Win32 code runs in CI: the `test-windows` job (`build-linux.yml`) runs the packages listed there on Windows. Put such a test in `*_windows_test.go`; a package not on the list yet has to be added.
+
 ## E2E (Playwright)
 
 - CI runs the whole suite (`build-linux.yml`, job `e2e`): add a spec and it runs, no allowlist to update

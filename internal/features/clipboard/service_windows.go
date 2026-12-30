@@ -27,6 +27,7 @@ var (
 	clipSetCBData    = clipUser32.NewProc("SetClipboardData")
 	clipGlobalAlloc  = clipKernel32.NewProc("GlobalAlloc")
 	clipGlobalLock   = clipKernel32.NewProc("GlobalLock")
+	clipGlobalSize   = clipKernel32.NewProc("GlobalSize")
 	clipGlobalUnlock = clipKernel32.NewProc("GlobalUnlock")
 	clipGlobalFree   = clipKernel32.NewProc("GlobalFree")
 
@@ -66,17 +67,13 @@ func (s *Service) Read() (string, error) {
 	}
 	defer clipGlobalUnlock.Call(handle)
 
-	// Walk the UTF-16 buffer until the null terminator.
-	var u16 []uint16
-	base := globalPointer(ptr)
-	for i := uintptr(0); ; i++ {
-		ch := *(*uint16)(unsafe.Add(base, i*2))
-		if ch == 0 {
-			break
-		}
-		u16 = append(u16, ch)
+	// GlobalSize bounds the read: the block may lack its terminating NUL.
+	size, _, err := clipGlobalSize.Call(handle)
+	if size == 0 {
+		logger.Error("clipboard: GlobalSize failed", "err", err)
+		return "", fmt.Errorf("GlobalSize: %w", err)
 	}
-	text := syscall.UTF16ToString(u16)
+	text := textFromBlock(unsafe.Slice((*uint16)(globalPointer(ptr)), size/2))
 	logger.Debug("clipboard: Read ok", "len", len(text))
 	return text, nil
 }
