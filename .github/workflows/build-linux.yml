@@ -266,6 +266,25 @@ jobs:
           GOOS: windows
         run: govulncheck ./...
 
+  # The Win32 code (keyboard hook, clipboard) compiles in build-windows but
+  # runs nowhere else in CI. Only the packages that have some: the rest is
+  # platform-neutral and covered by `test`.
+  test-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          check-latest: true
+          cache: true
+
+      - name: Run the Windows Go tests
+        run: go test -v ./internal/features/clipboard/ ./internal/features/shortcut/ ./internal/features/silentfix/ ./internal/features/instance/ ./internal/features/notify/
+
   build-linux:
     needs: test
     runs-on: ubuntu-latest
@@ -502,7 +521,7 @@ jobs:
   publish-dev-build:
     # e2e too: a build that failed E2E must never become what "Install main
     # build" or a PR row installs.
-    needs: [test, e2e, build-linux, build-windows]
+    needs: [test, test-windows, e2e, build-linux, build-windows]
     if: needs.test.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:

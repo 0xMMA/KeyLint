@@ -18,7 +18,7 @@ After adding or changing a Go service method signature: run `wire gen ./internal
 
 `frontend/src/app/core/wails.service.ts` is the single point of contact between Angular and Go. It imports from `frontend/bindings/` (auto-generated). All components depend on `WailsService`, never on bindings directly.
 
-Browser mode: `wails.service.ts` detects when the Wails runtime is absent (Playwright / `ng serve`) and returns `BROWSER_MODE_DEFAULTS` for settings and "not installed" for the Claude Code status. There is no provider fallback in the frontend — `TextEnhancementService` passes straight through to `WailsService`, so nothing under `frontend/src` calls a provider (#87).
+Browser mode: under `ng serve` (Playwright included) there is no Wails backend; `wails.service.ts` then returns `BROWSER_MODE_DEFAULTS` for settings (only with the `BROWSER_MODE` token on, i.e. Angular's dev mode: in the built app a failed read rejects) and "not installed" for the Claude Code status. There is no provider fallback in the frontend — `TextEnhancementService` passes straight through to `WailsService`, so nothing under `frontend/src` calls a provider (#87).
 
 ## Key Management
 

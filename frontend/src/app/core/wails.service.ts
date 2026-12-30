@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, isDevMode } from '@angular/core';
+import { Injectable, InjectionToken, OnDestroy, inject, isDevMode } from '@angular/core';
 import { Subject, Observable } from 'rxjs';
 import { Events } from '@wailsio/runtime';
 
@@ -24,6 +24,16 @@ export type { BuildIdentity, DevBuild, DevChannel };
 export type { PyramidizeRequest, PyramidizeResult, RefineGlobalRequest, RefineGlobalResult, SpliceRequest, SpliceResult, AppPreset, SourcePreset };
 export type { SilentFixNotice };
 
+
+/**
+ * Whether the app runs in a browser under `ng serve` (development, Playwright),
+ * where there is no backend and an unanswered call is normal. In the built app
+ * it is a fault, and must not be papered over with made-up answers.
+ */
+export const BROWSER_MODE = new InjectionToken<boolean>('BROWSER_MODE', {
+  providedIn: 'root',
+  factory: () => isDevMode(),
+});
 
 // Default settings used when the Wails backend is unavailable (browser dev / Playwright mode).
 const BROWSER_MODE_DEFAULTS: Settings = {
@@ -87,6 +97,7 @@ function emptyModelList(): ModelList {
 
 @Injectable({ providedIn: 'root' })
 export class WailsService implements OnDestroy {
+  private readonly browserMode = inject(BROWSER_MODE);
   private readonly silentFixOpen = new Subject<SilentFixNotice>();
   private readonly shortcutPyramidize = new Subject<string>();
   private readonly settingsChanged = new Subject<void>();
@@ -139,11 +150,18 @@ export class WailsService implements OnDestroy {
     return pending;
   }
 
-  loadSettings(): Promise<Settings> {
+  /**
+   * The saved settings. Rejects when the app cannot read them: a caller that
+   * got defaults instead could not tell, and Settings would save them over the
+   * real ones (#112). Only browser mode, which has nothing to save to, gets
+   * defaults.
+   */
+  async loadSettings(): Promise<Settings> {
     try {
-      return SettingsService.Get().catch(() => ({ ...BROWSER_MODE_DEFAULTS }));
-    } catch {
-      return Promise.resolve({ ...BROWSER_MODE_DEFAULTS });
+      return await SettingsService.Get();
+    } catch (e) {
+      if (this.browserMode) return { ...BROWSER_MODE_DEFAULTS };
+      throw e;
     }
   }
 
