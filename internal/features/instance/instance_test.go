@@ -1,20 +1,57 @@
 package instance
 
 import (
+	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestASecondStartShowsTheRunningKeyLint(t *testing.T) {
-	shown := 0
-	opts := optionsFor("windows", "5.1.0", func() { shown++ })
+	// The main thread is busy, so show does not return yet. The callback has
+	// to all the same, or it takes no further start off Wails' queue.
+	shown, busy := make(chan struct{}, 3), make(chan struct{})
+	defer close(busy)
+	opts := optionsFor("windows", "5.1.0", func() { shown <- struct{}{}; <-busy })
 	if opts == nil {
 		t.Fatal("no single-instance guard on Windows")
 	}
-	opts.OnSecondInstanceLaunch(application.SecondInstanceData{Args: []string{"KeyLint.exe"}})
-	if shown != 1 {
-		t.Errorf("show called %d times, want 1", shown)
+	returned := make(chan struct{})
+	go func() {
+		for range 3 {
+			opts.OnSecondInstanceLaunch(application.SecondInstanceData{Args: []string{"KeyLint.exe"}})
+		}
+		close(returned)
+	}()
+	for _, wait := range []struct {
+		what string
+		on   <-chan struct{}
+	}{{"the callback to return", returned}, {"show to be called", shown}} {
+		select {
+		case <-wait.on:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("waited 5 s for %s", wait.what)
+		}
+	}
+}
+
+// The installer runs as administrator. A KeyLint it starts itself is elevated
+// too, and Windows keeps an ordinary start from reaching that one: the second
+// start would end without a window or a word.
+func TestTheInstallerStartsKeyLintAsTheUser(t *testing.T) {
+	script, err := os.ReadFile("../../../build/windows/nsis/project.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`!define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"`,
+		`!define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""`,
+	} {
+		if !strings.Contains(string(script), "\n"+line) {
+			t.Errorf("project.nsi lacks %s", line)
+		}
 	}
 }
 

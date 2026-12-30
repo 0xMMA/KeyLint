@@ -28,7 +28,10 @@ func putUnterminated(t *testing.T, text string) {
 	}
 }
 
-func TestReadStopsAtTheEndOfAnUnterminatedBlock(t *testing.T) {
+// Windows ends such a block itself, over its last character (seen on the CI
+// runner, 2026-12-30), so this passes without the size bound too. It checks
+// Read against the real clipboard; TestTextFromBlock is what guards the bound.
+func TestReadAnUnterminatedBlock(t *testing.T) {
 	text := strings.Repeat("Grüße ", 1000)
 	putUnterminated(t, text)
 
@@ -36,10 +39,9 @@ func TestReadStopsAtTheEndOfAnUnterminatedBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	if !strings.HasPrefix(got, text) {
-		t.Fatalf("Read lost text: got %d bytes, want at least %d", len(got), len(text))
+	if want := strings.TrimSuffix(text, " "); !strings.HasPrefix(got, want) {
+		t.Fatalf("Read lost text: got %d bytes, want at least %d", len(got), len(want))
 	}
-	// Windows may round the block up, so a few stray characters can follow.
 	if extra := len(got) - len(text); extra > 64 {
 		t.Errorf("Read went on %d bytes past the text", extra)
 	}

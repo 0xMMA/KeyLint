@@ -63,7 +63,9 @@ interface ProviderKey {
       @if (loadError) {
         <div class="mt-4 flex flex-col items-start gap-4">
           <kl-message data-testid="settings-load-error" severity="error">
-            <span>KeyLint could not read your settings, so there is nothing to change here right now. Your saved settings were not touched. ({{ loadError }})</span>
+            <span>{{ loadErrorAfterReset
+              ? 'Your settings were reset, but KeyLint could not read them back.'
+              : 'KeyLint could not read your settings, so there is nothing to change here right now. Your saved settings were not touched.' }} ({{ loadError }})</span>
           </kl-message>
           <kl-button data-testid="settings-reload-btn" icon="refresh-cw" loadingLabel="Trying again…" [loading]="reloading" (click)="reload()">Try again</kl-button>
         </div>
@@ -419,6 +421,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
   settings: AppSettings | null = null;
   /** Why the settings could not be read, or ''. Set, there is no form. */
   loadError = '';
+  /** The read that failed was the one after Reset to defaults. */
+  loadErrorAfterReset = false;
   reloading = false;
   saved = false;
   keyError = '';
@@ -582,8 +586,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
     void this.loadModelOptions();
   }
 
-  private showLoadError(e: unknown): void {
+  private showLoadError(e: unknown, afterReset = false): void {
     this.settings = null;
+    this.loadErrorAfterReset = afterReset;
     this.loadError = e instanceof Error ? e.message : String(e);
     this.log.error(`settings: load failed: ${this.loadError}`);
     if (!this.destroyed) this.cdr.detectChanges();
@@ -1199,7 +1204,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       this.settings = await this.wails.loadSettings();
     } catch (e) {
       // The reset is done; saving the form from before would undo it.
-      this.showLoadError(e);
+      this.showLoadError(e, true);
       return;
     } finally {
       this.formBusy = false;

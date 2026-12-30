@@ -44,7 +44,11 @@ func optionsFor(goos, version string, show func()) *application.SingleInstanceOp
 		OnSecondInstanceLaunch: func(application.SecondInstanceData) {
 			// The arguments stay out of the log: they are not KeyLint's.
 			logger.Info("instance: started again, showing the running KeyLint")
-			show()
+			// Not on this goroutine: it is the only one that takes further
+			// starts off Wails' queue of one, which the main thread fills. show
+			// waits for the main thread, so a few quick starts would leave
+			// each waiting for the other, for good.
+			go show()
 		},
 	}
 }

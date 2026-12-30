@@ -2244,7 +2244,9 @@ describe('SettingsComponent when the settings cannot be read', () => {
     await settle();
 
     expect(wailsMock.resetSettings).toHaveBeenCalled();
-    expect(el.querySelector('[data-testid="settings-load-error"]')).toBeTruthy();
+    const error = el.querySelector('[data-testid="settings-load-error"]')!.textContent;
+    expect(error).toContain('were reset');
+    expect(error).not.toContain('not touched');
     // Saving the form from before would undo the reset.
     expect(el.querySelector('[data-testid="save-btn"]')).toBeNull();
   });
