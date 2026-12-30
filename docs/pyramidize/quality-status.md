@@ -616,7 +616,8 @@ disagreement lies, not as a finding: it is one judge model's taste, and the
 deterministic checks reward informative subjects. Opus 5 ran with the
 Pyramidize output limit at 16000 (the other rows ran at 4096); v2 produced all
 13 documents in every run, so the limit did not decide any sample here, but
-`--compare` cannot see that difference — `max_tokens` is not in `summary.json`.
+`--compare` cannot see that difference: these runs did not record `max_tokens`
+(newer ones do, as `maxTokens`, and the comparison reports it).
 
 Two readings that are easy to get wrong here:
 
@@ -716,9 +717,10 @@ Do not expect a failed eval run to name thinking as the cause from now on. At
 16000 inside a 90 s per-attempt timeout, a thinking runaway ends as "context
 deadline exceeded", which carries no usage at all.
 
-**Runs from before this change are not comparable on this point, and
-`--compare` cannot tell.** Every baseline up to and including 2026-09-18 ran at
-4096; `max_tokens` is not in the recorded configuration. A v1 run on Sonnet 5
+**Runs from before this change are not comparable on this point.** Every
+baseline up to and including 2026-09-18 ran at 4096, and none of them recorded
+it. Since 2026-12-30 `summary.json` does, and `--compare` shows `maxTokens` next
+to the verdict, `unrecorded` for these. A v1 run on Sonnet 5
 that no longer zeroes a sample will look like a gain against those baselines —
 read it as the limit first, not the prompt or the model.
 

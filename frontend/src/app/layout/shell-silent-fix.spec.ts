@@ -9,6 +9,7 @@ import { SettingsComponent } from '../features/settings/settings.component';
 import { FixComponent } from '../features/fix/fix.component';
 import { WailsService, type SilentFixNotice } from '../core/wails.service';
 import { createWailsMock } from '../../testing/wails-mock';
+import { settle as settleFixture } from '../../testing/settle';
 import { SilentFixNoticeService } from '../features/fix/silent-fix-notice.service';
 
 // A click on a hotkey-fix notification, through the real shell and router:
@@ -48,10 +49,8 @@ describe('ShellComponent — a clicked hotkey-fix notification', () => {
 
   async function settle(harness: RouterTestingHarness): Promise<void> {
     // The navigation, then the routed page's own async start-up.
-    for (let i = 0; i < 3; i++) {
-      harness.fixture.detectChanges();
-      await harness.fixture.whenStable();
-    }
+    await settleFixture(harness.fixture);
+    await settleFixture(harness.fixture);
   }
 
   function selectedTab(el: HTMLElement): string | undefined {
@@ -230,14 +229,12 @@ describe('ShellComponent — a key or sign-in notification from another page', (
     it(`opens AI Providers for "${body}"`, async () => {
       const harness = await RouterTestingHarness.create();
       await TestBed.inject(Router).navigate(['/fix']);
-      harness.fixture.detectChanges();
-      await harness.fixture.whenStable();
+      await settleFixture(harness.fixture);
 
       wailsMock._silentFixOpen$.next({
         id: 'silentfix-1', title: "Fix didn't run", body, target: 'providers', detail: '', input: '', output: '',
       });
-      await harness.fixture.whenStable();
-      harness.fixture.detectChanges();
+      await settleFixture(harness.fixture);
 
       const el: HTMLElement = harness.fixture.nativeElement;
       expect(el.querySelector('.fix-page')).toBeFalsy();

@@ -106,6 +106,7 @@ func main() {
 	wailsApp.RegisterService(application.NewService(featurelogger.NewService()))
 
 	// Updater service — AppVersion injected at build time via ldflags.
+	updater.RemoveOldInstallers()
 	updaterSvc := updater.NewService(AppVersion, services.Settings)
 	updaterSvc.SetQuitFunc(func() {
 		// Brief delay so the frontend can display the "closing" message.

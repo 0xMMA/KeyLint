@@ -177,10 +177,10 @@ func (svc *Service) Pyramidize(req PyramidizeRequest) (PyramidizeResult, error) 
 		return PyramidizeResult{}, err
 	}
 
-	opts := aiOpts{provider: req.Provider, model: req.Model, effort: req.Effort}
+	opts := aiOpts{provider: req.Provider, model: req.Model}
 	logger.Info("pyramidize: start", "docType", docType, "requestedDocType", req.DocumentType,
 		"variant", req.PromptVariant, "provider", cfg.ActiveProvider,
-		"overrideProvider", req.Provider, "overrideModel", req.Model, "overrideEffort", req.Effort)
+		"overrideProvider", req.Provider, "overrideModel", req.Model)
 
 	raw, err := svc.callAIWithContext(ctx, cfg, opts, systemPrompt, userMessage, schema)
 	if err != nil {
@@ -268,12 +268,11 @@ func (svc *Service) RefineGlobal(req RefineGlobalRequest) (RefineGlobalResult, e
 	defer cancel()
 
 	cfg := svc.settings.Get()
-	opts := aiOpts{provider: req.Provider, model: req.Model, effort: req.Effort}
 	systemPrompt, userMessage := buildGlobalRefinePrompt(
 		req.FullCanvas, req.OriginalText, req.Instruction, req.DocumentType,
 	)
 
-	raw, err := svc.callAIWithContext(ctx, cfg, opts, systemPrompt, userMessage, canvasSchema)
+	raw, err := svc.callAIWithContext(ctx, cfg, aiOpts{}, systemPrompt, userMessage, canvasSchema)
 	if err != nil {
 		if ctx.Err() != nil {
 			return RefineGlobalResult{}, fmt.Errorf("cancelled")
@@ -294,12 +293,11 @@ func (svc *Service) Splice(req SpliceRequest) (SpliceResult, error) {
 	defer cancel()
 
 	cfg := svc.settings.Get()
-	opts := aiOpts{provider: req.Provider, model: req.Model, effort: req.Effort}
 	systemPrompt, userMessage := buildSplicePrompt(
 		req.FullCanvas, req.OriginalText, req.SelectedText, req.Instruction,
 	)
 
-	raw, err := svc.callAIWithContext(ctx, cfg, opts, systemPrompt, userMessage, spliceSchema)
+	raw, err := svc.callAIWithContext(ctx, cfg, aiOpts{}, systemPrompt, userMessage, spliceSchema)
 	if err != nil {
 		if ctx.Err() != nil {
 			return SpliceResult{}, fmt.Errorf("cancelled")
@@ -377,9 +375,6 @@ func (svc *Service) DeleteAppPreset(sourceApp string) error {
 type aiOpts struct {
 	provider string // if empty, uses cfg.ActiveProvider
 	model    string // if empty, uses provider built-in default
-	// effort overrides the provider's Pyramidize effort from settings for one
-	// run: "" follows settings, EffortNone sends none, a level is sent as is.
-	effort string
 	// temperature pins sampling. nil leaves it to the provider, which is what
 	// the product does; the eval judge sets it so its scores are repeatable.
 	temperature *float64
@@ -701,20 +696,11 @@ func isWordRune(r rune) bool {
 	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
-// pyramidizeEffort is the effort a call sends: the request's own for this run
-// (no caller sets one today: the app sends none since the choice page, and
-// the CLI and the eval have no effort flag), else the provider's Pyramidize effort from settings, or none for a call
-// that must not take it. An override that is no level is ignored, as an
-// unknown level in settings is.
+// pyramidizeEffort is the effort a call sends: the provider's Pyramidize effort
+// from settings, or none for a call that must not take it.
 func pyramidizeEffort(cfg settings.Settings, provider string, opts aiOpts) string {
 	if opts.noEffort {
 		return ""
-	}
-	switch effort := strings.TrimSpace(opts.effort); {
-	case effort == EffortNone:
-		return ""
-	case llm.IsEffortLevel(effort):
-		return effort
 	}
 	return cfg.EffortFor(provider, llm.FeaturePyramidize)
 }
