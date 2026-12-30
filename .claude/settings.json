@@ -39,11 +39,7 @@
       "Bash(gh issue view*)",
       "Bash(gh release list*)",
       "Bash(gh release view*)",
-      "Bash(gh release create*)",
-
-      "Read(*)",
-      "Glob(*)",
-      "Grep(*)"
+      "Bash(gh release create*)"
     ]
   }
 }
