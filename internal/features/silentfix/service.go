@@ -144,6 +144,13 @@ func (s *Service) Trigger() bool {
 	return true
 }
 
+// Running reports whether a fix is in flight.
+func (s *Service) Running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current != 0
+}
+
 func (s *Service) begin() (uint64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

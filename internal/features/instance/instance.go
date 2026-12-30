@@ -1,0 +1,54 @@
+// Package instance keeps KeyLint to one running copy per user session.
+//
+// Closing the window hides KeyLint in the tray, so starting it again from the
+// Start menu is an ordinary thing to do. Without a guard that is a second
+// process with a second tray icon and a second keyboard hook, and one press of
+// the shortcut runs two fixes (#113).
+package instance
+
+import (
+	"runtime"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"keylint/internal/logger"
+)
+
+// id names the running copy to Windows (a mutex and a hidden window). Never
+// change it: an old and a new version would no longer see each other.
+const id = "KeyLint"
+
+// Options is the single-instance setup for this build. A second start calls
+// show in the copy that is already running, and exits.
+//
+// show can be called before the window exists; it has to cope with that.
+func Options(version string, show func()) *application.SingleInstanceOptions {
+	return optionsFor(runtime.GOOS, version, show)
+}
+
+func optionsFor(goos, version string, show func()) *application.SingleInstanceOptions {
+	// Windows only. On Linux, a development platform here, Wails v3.1.0 ends
+	// the app when there is no session bus to hold the lock on.
+	if goos != "windows" {
+		return nil
+	}
+	uniqueID := id
+	if version == "dev" {
+		// A build from a working copy may run next to the installed KeyLint.
+		// Dev-channel builds carry a version and replace the installed one,
+		// so they share its ID.
+		uniqueID += "-dev"
+	}
+	return &application.SingleInstanceOptions{
+		UniqueID: uniqueID,
+		OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			// The arguments stay out of the log: they are not KeyLint's.
+			logger.Info("instance: started again, showing the running KeyLint")
+			// Not on this goroutine: it is the only one that takes further
+			// starts off Wails' queue of one, which the main thread fills. show
+			// waits for the main thread, so a few quick starts would leave
+			// each waiting for the other, for good.
+			go show()
+		},
+	}
+}

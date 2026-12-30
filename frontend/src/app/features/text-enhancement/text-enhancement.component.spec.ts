@@ -948,6 +948,14 @@ describe('TextEnhancementComponent — Pyramidize shortcut from another page', (
     expect(fixture.componentInstance.shownStep).toBe('choice');
   });
 
+  it('still takes the text when the settings cannot be read (#112)', async () => {
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    wailsMock.takePendingPyramidize.mockReturnValueOnce(true);
+    await mount();
+    expect(fixture.componentInstance.originalTextView).toBe('text copied before the page opened');
+    expect(fixture.componentInstance.canRun).toBe(true);
+  });
+
   it('leaves the page alone when nothing is pending', async () => {
     await mount();
     expect(wailsMock.readClipboard).not.toHaveBeenCalled();

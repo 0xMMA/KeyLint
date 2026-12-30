@@ -227,14 +227,23 @@ func TestSecondPressWhileRunningIsDropped(t *testing.T) {
 	release := make(chan struct{})
 	h.setEnhance(func(string) (string, error) { <-release; return "Fixed.", nil })
 
+	if h.svc.Running() {
+		t.Error("Running before the first press")
+	}
 	if !h.svc.Trigger() {
 		t.Fatal("first press refused")
+	}
+	if !h.svc.Running() {
+		t.Error("not Running while the model is still answering")
 	}
 	if h.svc.Trigger() {
 		t.Error("a second press while a fix runs started another one")
 	}
 	close(release)
 	h.waitIdle(1)
+	if h.svc.Running() {
+		t.Error("still Running after the fix was pasted")
+	}
 
 	copies, pastes := h.desk.counts()
 	if copies != 1 || pastes != 1 {

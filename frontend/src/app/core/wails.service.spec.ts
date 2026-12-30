@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
+import { BROWSER_MODE, WailsService } from './wails.service';
 import { MessageBusService } from './message-bus.service';
 
 /**
@@ -68,5 +70,22 @@ describe('MessageBusService', () => {
     svc.emit({ type: 'enhancement:complete', text: 'done' });
 
     expect(received).toEqual(['shortcut:pyramidize', 'enhancement:complete']);
+  });
+});
+
+// jsdom has no Wails backend, so the real binding call fails here, as it does
+// in the app when the bridge is broken.
+describe('WailsService.loadSettings without a backend', () => {
+  function service(browserMode: boolean): WailsService {
+    TestBed.configureTestingModule({ providers: [{ provide: BROWSER_MODE, useValue: browserMode }] });
+    return TestBed.inject(WailsService);
+  }
+
+  it('answers with defaults under ng serve, where there is no backend to ask', async () => {
+    await expect(service(true).loadSettings()).resolves.toMatchObject({ active_provider: 'claude' });
+  });
+
+  it('fails in the app: defaults would pass for the settings of the user, and Save would write them (#112)', async () => {
+    await expect(service(false).loadSettings()).rejects.toBeTruthy();
   });
 });
