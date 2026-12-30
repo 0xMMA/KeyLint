@@ -57,6 +57,7 @@ interface ProviderKey {
     SettingsGeneralComponent, AppPresetsComponent, SettingsAboutComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
+  host: { '(window:focus)': 'onWindowFocus()' },
   template: `
     <div class="settings-page">
       <h1 class="m-0 mb-2 text-2xl font-bold tracking-tight text-fg-strong">Settings</h1>
@@ -200,6 +201,16 @@ interface ProviderKey {
                           loadingLabel="Checking…"
                           [loading]="claudeCodeChecking"
                           (click)="recheckClaudeCode(true)"
+                        >Check again</kl-button>
+                      } @else if (p.value === 'ollama') {
+                        <kl-button
+                          data-testid="ollama-recheck"
+                          size="sm"
+                          variant="ghost"
+                          icon="refresh-cw"
+                          loadingLabel="Checking…"
+                          [loading]="ollamaChecking"
+                          (click)="recheckOllama(true)"
                         >Check again</kl-button>
                       } @else if (keyFor(p.value); as pk) {
                         <!-- Bedrock takes a key only in key mode. -->
@@ -461,6 +472,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   /** Null until the first detection run finishes. */
   claudeCodeStatus: ClaudeCodeStatus | null = null;
   claudeCodeChecking = false;
+  /** The Ollama card's Check again is at work. */
+  ollamaChecking = false;
+  /** Any recheck of Ollama is, the ones on window focus included. */
+  private ollamaAsking = false;
   /** Detection can take seconds; the user may navigate away meanwhile. */
   private destroyed = false;
   private readonly subs = new Subscription();
@@ -790,15 +805,13 @@ export class SettingsComponent implements OnInit, OnDestroy {
   /**
    * Re-asks about the provider just switched to, so its row does not show an
    * answer from before the user set it up. The CLI probe is forced, the same
-   * bypass the row's Check again uses. Ollama has no such bypass: the backend
-   * keeps a failed listing for 30 s, so a daemon started moments ago can still
-   * read as unreachable until that passes.
+   * bypass the row's Check again uses, and so is Ollama's.
    */
   private refreshProviderStatus(provider: string): void {
     if (provider === 'claude-code') {
       void this.recheckClaudeCode(true);
     } else if (provider === 'ollama') {
-      void this.loadModelOptions();
+      void this.recheckOllama();
     } else {
       // Chosen just now, so this is the moment openrouter.ai may be asked.
       if (provider === 'openrouter') void this.loadModelList(provider, this.modelLoadRound);
@@ -971,8 +984,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   /** One provider's list, dropped if a newer round of loadModelOptions started meanwhile. */
-  private async loadModelList(provider: string, round: number): Promise<void> {
-    const list = await this.wails.listModels(provider).catch(() => null);
+  private async loadModelList(provider: string, round: number, refresh = false): Promise<void> {
+    const list = await (refresh ? this.wails.refreshModels(provider) : this.wails.listModels(provider)).catch(() => null);
     if (round !== this.modelLoadRound) return;
     this.modelOptions[provider] = list?.models ?? [];
     const listed = (list?.models ?? []).map(toModelOption);
@@ -1016,6 +1029,38 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Asks Ollama again, past the backend's cache. byUser is the card's button,
+   * which shows that it is working.
+   */
+  async recheckOllama(byUser = false): Promise<void> {
+    if (this.ollamaAsking) return;
+    this.ollamaAsking = true;
+    this.ollamaChecking = byUser;
+    this.cdr.detectChanges();
+    try {
+      await this.loadModelList('ollama', this.modelLoadRound, true);
+      // As for Claude Code: the problem the note was about is gone.
+      if (byUser && this.modelSource['ollama'] === 'live' && this.settings?.active_provider === 'ollama') {
+        this.dropSilentFixNote();
+      }
+    } finally {
+      this.ollamaAsking = false;
+      this.ollamaChecking = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+    }
+  }
+
+  /**
+   * Back in KeyLint, perhaps from starting Ollama or pulling a model: ask again,
+   * if the last answer was that there is none (#61). Not while there are
+   * models, so switching windows does not keep polling a working setup.
+   */
+  protected onWindowFocus(): void {
+    const source = this.modelSource['ollama'];
+    if (source === 'unreachable' || source === 'empty') void this.recheckOllama();
+  }
+
   private async refreshKeyStatuses(): Promise<void> {
     await Promise.all(
       this.providerKeys.map(async pk => {
@@ -1043,14 +1088,27 @@ export class SettingsComponent implements OnInit, OnDestroy {
   cancelEdit(pk: ProviderKey): void {
     pk.editing = false;
     pk.draftKey = '';
+    this.focusEditKey(pk);
+  }
+
+  /**
+   * The editor is gone and the button that opened it back in its place: so is
+   * the focus, unless the user has taken it elsewhere meanwhile.
+   */
+  private focusEditKey(pk: ProviderKey): void {
+    this.cdr.detectChanges();
+    if (document.activeElement && document.activeElement !== document.body) return;
+    this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="key-edit-${pk.id}"] button`)?.focus();
   }
 
   async saveKey(pk: ProviderKey): Promise<void> {
     if (!pk.draftKey) return;
     pk.saving = true;
     this.keyError = '';
+    let saved = false;
     try {
       await this.wails.setKey(pk.id, pk.draftKey);
+      saved = true;
       pk.editing = false;
       pk.draftKey = '';
       pk.status = await this.wails.getKeyStatus(pk.id);
@@ -1063,6 +1121,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       pk.saving = false;
       if (!this.destroyed) this.cdr.markForCheck();
     }
+    if (saved && !this.destroyed) this.focusEditKey(pk);
     // The model list depends on this key.
     void this.loadModelOptions();
   }

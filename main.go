@@ -11,6 +11,7 @@ import (
 
 	"keylint/internal/app"
 	"keylint/internal/cli"
+	"keylint/internal/features/autostart"
 	"keylint/internal/features/enhance"
 	featurelogger "keylint/internal/features/logger"
 	"keylint/internal/features/notify"
@@ -124,6 +125,9 @@ func main() {
 		Height:           800,
 		BackgroundColour: application.NewRGB(27, 38, 54),
 		URL:              "/",
+		// At sign-in KeyLint goes straight to the tray. Not before the setup
+		// is done: there the window is what the user needs.
+		Hidden: autostart.StartedAtSignIn(os.Args[1:]) && cfg.CompletedSetup,
 	})
 
 	// Hide to tray on close instead of quitting.
@@ -171,11 +175,15 @@ func main() {
 	}
 	wailsApp.OnShutdown(func() { services.Shortcut.Unregister() })
 
-	// Apply saved shortcuts straight away. Every write goes through the
+	atSignIn := autostart.New(wailsApp.Autostart, AppVersion)
+	atSignIn.Started(cfg.StartOnBoot)
+
+	// Apply saved settings straight away. Every write goes through the
 	// settings service, so this sees Save and Reset to defaults alike; writes
 	// that leave the shortcuts alone (a provider switch, say) are skipped, so
 	// they do not reset a double tap in progress.
 	settings.OnSaved(services.Settings, func(old, updated settings.Settings) {
+		atSignIn.Saved(old.StartOnBoot, updated.StartOnBoot)
 		next := shortcutConfigOf(updated)
 		if hookActive.Load() {
 			if next == shortcutConfigOf(old) {

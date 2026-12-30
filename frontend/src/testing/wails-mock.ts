@@ -133,6 +133,7 @@ export function createWailsMock() {
     getBedrockRegions: vi.fn().mockResolvedValue(bedrockRegions.map(r => ({ ...r }))),
     testBedrock: vi.fn().mockResolvedValue('eu.anthropic.claude-haiku-5-5'),
     listModels: vi.fn().mockResolvedValue({ ...defaultModelList }),
+    refreshModels: vi.fn().mockResolvedValue({ ...defaultModelList }),
     getVersion: vi.fn().mockResolvedValue('3.6.0'),
     checkForUpdate: vi.fn().mockResolvedValue({ ...defaultUpdateInfo }),
     downloadAndInstall: vi.fn().mockResolvedValue({ restart_required: false }),

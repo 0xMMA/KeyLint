@@ -259,6 +259,15 @@ export class WailsService implements OnDestroy {
     }
   }
 
+  /** listModels, but past the backend's cache: the provider is asked again. */
+  refreshModels(provider: string): Promise<ModelList> {
+    try {
+      return SettingsService.RefreshModels(provider).catch(() => emptyModelList());
+    } catch {
+      return Promise.resolve(emptyModelList());
+    }
+  }
+
   /**
    * Saves the AWS Bedrock connection (region, sign-in, routing) and nothing
    * else. Rejects with the backend's error, so the card can keep what was
