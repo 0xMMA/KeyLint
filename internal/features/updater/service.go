@@ -372,7 +372,7 @@ func (s *Service) downloadAndApply(url string) (InstallResult, error) {
 	}
 
 	// Write to a temp file so platform-specific code can work with a path on disk.
-	tmpFile, err := os.CreateTemp("", "KeyLint-update-*.exe")
+	tmpFile, err := os.CreateTemp("", installerPattern)
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("creating temp file: %w", err)
 	}

@@ -97,14 +97,6 @@ export class PyramidizeRequest {
              */
             this["model"] = "";
         }
-        if (!("effort" in $$source)) {
-            /**
-             * optional override: "" follows settings, EffortNone sends none, else a level (llm.Effort*)
-             * @member
-             * @type {string}
-             */
-            this["effort"] = "";
-        }
         if (!("promptVariant" in $$source)) {
             /**
              * 0 = latest (v3, every form); 2 = the v2 email prompt, email only
@@ -180,7 +172,8 @@ export class PyramidizeResult {
 }
 
 /**
- * RefineGlobalRequest is the RPC request for a full-canvas AI revision.
+ * RefineGlobalRequest is the RPC request for a full-canvas AI revision. It
+ * runs on the provider, model and effort in settings, like SpliceRequest.
  */
 export class RefineGlobalRequest {
     /**
@@ -215,28 +208,6 @@ export class RefineGlobalRequest {
              * @type {string}
              */
             this["documentType"] = "";
-        }
-        if (!("provider" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["provider"] = "";
-        }
-        if (!("model" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["model"] = "";
-        }
-        if (!("effort" in $$source)) {
-            /**
-             * see PyramidizeRequest.Effort
-             * @member
-             * @type {string}
-             */
-            this["effort"] = "";
         }
 
         Object.assign(this, $$source);
@@ -373,28 +344,6 @@ export class SpliceRequest {
              * @type {string}
              */
             this["instruction"] = "";
-        }
-        if (!("provider" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["provider"] = "";
-        }
-        if (!("model" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["model"] = "";
-        }
-        if (!("effort" in $$source)) {
-            /**
-             * see PyramidizeRequest.Effort
-             * @member
-             * @type {string}
-             */
-            this["effort"] = "";
         }
 
         Object.assign(this, $$source);

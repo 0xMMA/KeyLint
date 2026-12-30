@@ -106,8 +106,8 @@ EVAL_JUDGE_MODEL=... ./scripts/eval.sh                 # a single judge instead 
 # moved — per metric: deterministic, then each judge. Any metric clearly worse is
 # a regression, named in regressedMetrics; an improvement needs one clearly
 # better and none worse; a judge with no interval on one side is "not
-# comparable". The CLI version (claudeCodeVersion) and promptHash are reported
-# next to the verdict, not keyed. Exit
+# comparable". The CLI version (claudeCodeVersion), promptHash and the output
+# limit (maxTokens) are reported next to the verdict, not keyed. Exit
 # codes: 0 nothing to report, 1 regression (some metric's new range entirely
 # below the old), 2 not comparable (different configuration, or a judge skipped
 # samples), 3 usage or unusable input.

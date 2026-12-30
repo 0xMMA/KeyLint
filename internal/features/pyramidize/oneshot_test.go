@@ -320,11 +320,13 @@ func TestErrorsDoNotCarryTheReply(t *testing.T) {
 			}
 		})
 	}
-	svc, _ := newCountingService(settings.Default(), "not json "+secret)
-	if _, err := svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: secret, Instruction: "i", Provider: "claude"}); err == nil || strings.Contains(err.Error(), secret) {
+	cfg := settings.Default()
+	cfg.ActiveProvider = "claude"
+	svc, _ := newCountingService(cfg, "not json "+secret)
+	if _, err := svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: secret, Instruction: "i"}); err == nil || strings.Contains(err.Error(), secret) {
 		t.Errorf("RefineGlobal error = %v, want one without the reply", err)
 	}
-	if _, err := svc.Splice(SpliceRequest{FullCanvas: "c", OriginalText: secret, SelectedText: "c", Instruction: "i", Provider: "claude"}); err == nil || strings.Contains(err.Error(), secret) {
+	if _, err := svc.Splice(SpliceRequest{FullCanvas: "c", OriginalText: secret, SelectedText: "c", Instruction: "i"}); err == nil || strings.Contains(err.Error(), secret) {
 		t.Errorf("Splice error = %v, want one without the reply", err)
 	}
 }
@@ -486,11 +488,11 @@ func TestANewCallCancelsTheOneInFlight(t *testing.T) {
 			return err
 		},
 		"RefineGlobal": func(s *Service) error {
-			_, err := s.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", Instruction: "i", Provider: "claude"})
+			_, err := s.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", Instruction: "i"})
 			return err
 		},
 		"Splice": func(s *Service) error {
-			_, err := s.Splice(SpliceRequest{FullCanvas: "c", SelectedText: "c", Instruction: "i", Provider: "claude"})
+			_, err := s.Splice(SpliceRequest{FullCanvas: "c", SelectedText: "c", Instruction: "i"})
 			return err
 		},
 	}
@@ -524,7 +526,7 @@ func TestANewCallCancelsTheOneInFlight(t *testing.T) {
 // form and the canvas's own voice instead.
 func TestRefineCarriesNoStyleOrRelationship(t *testing.T) {
 	svc, counter := newCountingService(settings.Default(), `{"newCanvas":"c2"}`)
-	if _, err := svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: "o", Instruction: "shorter", DocumentType: "chat", Provider: "claude"}); err != nil {
+	if _, err := svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: "o", Instruction: "shorter", DocumentType: "chat"}); err != nil {
 		t.Fatalf("RefineGlobal: %v", err)
 	}
 	system := strings.ToLower(counter.requests[0].System)

@@ -285,6 +285,9 @@ func TestEvalFix(t *testing.T) {
 		"claudeCodeVersion": cliVersionSpan(cliVersionAtStart, evalCLIVersion(provider, judgeProvider)),
 		// What Fix does about reasoning on this route; see fixThinkingLabel.
 		"thinking": thinkingLabel,
+		// The output limit the pipeline ran with, null where none is sent.
+		// Reported next to a verdict, not keyed.
+		"maxTokens": llm.OutputLimit(provider, maxTokens),
 		// Every judge, with the ID that answered for it; their scores stay
 		// apart in avgJudges and judgeCounts, keyed by judge model.
 		"judges":           judges,

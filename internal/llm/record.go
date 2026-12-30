@@ -76,3 +76,16 @@ func (c recordingClient) Complete(ctx context.Context, req Request) (Response, e
 	}
 	return resp, err
 }
+
+// OutputLimit is what an eval run records as the output limit of its calls:
+// limit where provider is sent one, nil where it is not and the provider's own
+// limit applies (see Request.MaxTokens). OpenRouter lowers it for a model whose
+// catalogue entry has a smaller one.
+func OutputLimit(provider string, limit int) any {
+	switch provider {
+	case ProviderClaude, ProviderBedrock, ProviderOpenRouter:
+		return limit
+	default:
+		return nil
+	}
+}

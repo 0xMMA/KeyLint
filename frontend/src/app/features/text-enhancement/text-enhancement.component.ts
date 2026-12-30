@@ -953,10 +953,9 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         text: made.original,
         documentType: form,
         customInstructions: instructions.trim(),
-        // Provider, model and effort: whatever Settings say (the backend reads them).
+        // Whatever Settings say: the CLI overrides these, the app never does.
         provider: '',
         model: '',
-        effort: '',
         promptVariant: 0,
       });
       if (seq !== runSeq) return; // cancelled, or overtaken by a newer run
@@ -1041,9 +1040,6 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         originalText: target.original,
         instruction,
         documentType: target.docType,
-        provider: '',
-        model: '',
-        effort: '',
       });
       if (seq !== runSeq) return;
       addTrace(`Refined: "${instruction.slice(0, 30)}"`, target.text, target.id);
@@ -1129,9 +1125,6 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         originalText: target.original,
         selectedText,
         instruction,
-        provider: '',
-        model: '',
-        effort: '',
       });
       if (seq !== runSeq) return;
       const at = target.text.slice(start, start + selectedText.length) === selectedText
