@@ -25,8 +25,8 @@
 
 | Dependency | Pinned | Latest | Note |
 |---|---|---|---|
-| `wailsapp/wails/v3` (Go) | `v3.1.0` | `v3.1.0` | E4 step 1: beta.25 (PR #95) → v3.1.0 on 2026-12-18, together with the `wails3` CLI in CI; run on Windows by Michael the same day (#145). v3.0.0 (stable, 2026-10-26) was the first stable release; weekly releases bump the minor, nightlies are `v3.x.0-nightly.*` and never `@latest`. Linux stays on GTK3 via `-tags gtk3`, which v3.1.0 still has (decision below) |
-| `@wailsio/runtime` (npm) | `3.1.0` | `3.1.0` | pinned exactly, same version as the Go side (was alpha.79 vs alpha.72) |
+| `wailsapp/wails/v3` (Go) | `v3.1.0` | `v3.2.0` | v3.2.0 (2026-12-23) still has the `gtk3` build tag (checked 2026-12-30); not taken yet. E4 step 1: beta.25 (PR #95) → v3.1.0 on 2026-12-18, together with the `wails3` CLI in CI; run on Windows by Michael the same day (#145). v3.0.0 (stable, 2026-10-26) was the first stable release; weekly releases bump the minor, nightlies are `v3.x.0-nightly.*` and never `@latest`. Linux stays on GTK3 via `-tags gtk3`, which v3.1.0 still has (decision below) |
+| `@wailsio/runtime` (npm) | `3.1.0` | `3.2.0` | pinned exactly, same version as the Go side (was alpha.79 vs alpha.72) |
 | Angular | 22.3.0 | 22.3.4 | E4 step 2; minors arrive through Dependabot (#141) |
 | ~~PrimeNG / `@primeuix/themes`~~ | — | — | removed in E11 (relicensed; see E4 step 2) |
 | `@angular/cdk` | 22.3.0 | 22.3.4 | moves with Angular; KeyLint's own components are built on it |
@@ -41,7 +41,7 @@
 
 1. **One-shot first.** Current frontier models (Opus 5 / Sonnet 5) make multi-call self-QA/refine pipelines the exception, not the default. Pipeline stages must earn their place in the eval. No LangChain, no Eino, no agent framework for what is a single prompt.
 2. **We do not own provider plumbing.** Vendor-maintained SDKs (`anthropic-sdk-go`, `openai-go`) and locally installed agent CLIs do the talking. KeyLint owns one small interface (`internal/llm`) and nothing else. Hand-rolled HTTP against provider APIs is technical debt.
-3. **Two on-ramps, equal citizens.** *BYOK* (API key in keyring) and *Bring Your Own Agent* (locally installed Claude Code, later Codex CLI / Gemini CLI). Subscription users should never have to create an API key.
+3. **Two on-ramps, equal citizens.** *BYOK* (API key in keyring) and *Bring Your Own Agent* (locally installed Claude Code, later others, see E12). Subscription users should never have to create an API key.
 4. **Windows-first.** Linux is a dev convenience. Every UX decision is judged on Windows + WebView2.
 5. **Eval-gated prompt changes.** Any prompt or pipeline change to Pyramidize or Fix runs through `scripts/eval.sh` before merge. No tuning to individual samples.
 
@@ -57,7 +57,7 @@ The branch went further than the PR body says: `RegisterHotKey` was replaced by 
 - [x] Windows smoke test: single Ctrl+G → silent fix, hold-Ctrl-double-tap → Pyramidize + focus, recorder saves/reloads, no stray "g" typed into the foreground app
 - [x] Update PR body to match the branch (hook + configurable shortcuts)
 - [x] `review-pr`, merge, close #30, delete worktree + branch
-- [ ] Delete merged remotes `feat/pyramidize`, `fix/updater-platform-aware-install` (after #31 lands)
+- [x] Delete merged remotes `feat/pyramidize`, `fix/updater-platform-aware-install` (after #31 lands)
 
 Why first: it touches `main.go`, settings model, `wails.service.ts`, and every component that subscribes to shortcuts. Everything below conflicts with it if it sits longer.
 
@@ -103,7 +103,7 @@ echo "<text>" | claude -p --model haiku --output-format json \
 - [x] Pyramidize + Fix + `-fix` CLI use it
 - [x] Model picker for this provider uses aliases (`opus`, `sonnet`, `haiku`) — the CLI resolves the current generation
 - [x] **Isolation fix (found 2026-10-04 in #105, shipped on its own):** `--setting-sources ""` did not stop Claude Code's auto-memory — the memory file of `~/.claude/projects/<slug of KeyLint's working directory>` reached every Fix and Pyramidize call. Every spawn, the status probes included, now runs in an empty KeyLint-owned directory (user cache dir; a private `os.MkdirTemp` directory when there is none) with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and inherited thinking/output-cap/alias-remapping variables are stripped. Not verified: whether user-level instructions (`~/.claude/CLAUDE.md`) still reach the CLI. Still no `--bare`.
-- [ ] Follow-up (separate issue when E1 ships): same interface for Codex CLI (`codex exec`) and Gemini CLI (`gemini -p`) → OpenAI/ChatGPT and Google subscribers
+- Follow-up: the same for other vendors' CLIs, now its own epic, E12.
 
 ### P1 — foundation
 
@@ -233,6 +233,29 @@ Steps 2–7 shipped together in one PR (#123) in four phases: A tokens, fonts, F
 
 The Fix page redesign (#36, E5) is the natural first screen for the new look.
 
+#### E12 · More local agent CLIs (Bring Your Own Agent) — wanted (Michael, 2026-12-30), not started
+Who it is for: someone with a ChatGPT, Google AI or Grok subscription and that vendor's CLI installed and signed in. They pick it like Claude Code today: one click, no API key. Same rules as E1: the unmodified CLI, the user's own sign-in, KeyLint never touches a token, no vendor name in a KeyLint feature name, and BYOK stays equal.
+
+From the vendors' docs, read 2026-12-30. Nothing here has been run yet.
+
+| | Codex CLI (OpenAI) | Antigravity CLI (Google) | Grok Build (xAI) |
+|---|---|---|---|
+| Call | `codex exec`, prompt on stdin | `agy -p` | `grok -p`; does not read stdin, `--prompt-file` instead |
+| Answer only | `--output-last-message` | `--output-format json` | `--output-format json` |
+| Own system prompt | `model_instructions_file` | no flag found | `--system-prompt-override` (seen in a summary only) |
+| Tools off | read-only sandbox by default, `features.shell_tool=false`, `web_search=disabled` | no switch found; unapproved tools are denied and the run still exits 0 | `--tools` allowlist |
+| No saved session | `--ephemeral` | not found | not found; transcripts are kept in `~/.grok` |
+| Signed in? | `codex login status` | `agy login --status` | no command found |
+| Windows | native | native | prebuilt binary |
+| May another app run it? | No rule found for or against. Docs recommend API keys for automation, and offer open-source apps their own ChatGPT sign-in, which would mean handling tokens | **Yes, in writing:** the unmodified CLI in headless mode, also as a tool of another harness. Not as a "raw model proxy" | **Unknown:** x.ai's terms could not be read (403) |
+
+- **Gemini CLI is out:** Google stopped serving it to individual accounts on 2026-06-18; Antigravity CLI replaces it. It still works with a paid API key, which BYOK would cover.
+- **Order:** Codex first (closest to what KeyLint needs), then Antigravity, Grok last. Before Grok: read its terms, and check the reported upload of whole repositories in July 2026 (Wikipedia; not verified). KeyLint's empty working directory would limit that, not rule it out.
+- [ ] Terms check for Codex, before any code. Does Antigravity's "raw model proxy" clause touch a one-shot text rewrite?
+- [ ] Trial by hand on Windows, each CLI: a Fix prompt with KeyLint's flags. Time it (Claude Code on Haiku took 2.2 s), and look for leaked user instructions (`AGENTS.md`, rules, memory) and for tool use.
+- [ ] Split what is not Claude-specific out of `internal/llm/claudecode.go` (finding the binary, clean environment, empty working directory, killing the process), then one file per CLI.
+- [ ] Settings card and setup wizard per CLI, as for Claude Code. Fix needs a fast model; measure with `scripts/eval.sh` before calling one good.
+
 ---
 
 ## 4. Suggested release train
@@ -249,7 +272,7 @@ The Fix page redesign (#36, E5) is the natural first screen for the new look.
 | `v5.0.0` | ✅ released 2026-10-16, the first stable release (`/releases/latest` resolves to it): Bedrock UI (E6, ✅ #135) · OpenRouter (E10, ✅ #134) · website update (#126, ✅ merged 2026-10-16: opens with the Silent Fix clip, Pyramidize clip next, six providers; captures re-taken at v5.0.0). Scope decided 2026-10-15 (Michael): light theme and the Codex/Gemini CLI providers moved after it |
 | `v5.0.1` | ✅ released 2026-12-18, a patch: Wails v3.1.0 (E4 step 1, #145) · the Fix shortcut no longer sticks after Task Manager or a UAC prompt (#146) · December maintenance (#144). Checked on Windows by Michael with the main build of the tagged commit |
 | `v5.1.0` | ✅ released 2026-12-19, promoted from `v5.1.0-beta1` (betas since `v5.0.1`: `v5.0.2-beta1`, `v5.1.0-beta1`): weekly betas on a Saturday timer, Auto means stable from 5.0 (#147) · a way back from a beta on Stable, the update channel saved on pick (#150) · December dependency bumps (#148, #149). Tested in the app by Michael |
-| after `v5.0.0` | E3 reviewer (findings on single passages) · presentation form work · light theme (E7) · Codex/Gemini CLI providers (decided 2026-10-15) |
+| after `v5.0.0` | E3 reviewer (findings on single passages) · presentation form work · light theme (E7) · more local agent CLIs (E12; decided 2026-10-15) |
 
 ---
 
@@ -292,14 +315,14 @@ Moved on 2026-12-30, each checked against the code that day. The linked issue is
 **Bugs**
 - [ ] **Settings can be overwritten with defaults** (#112): when `SettingsService.Get()` fails, `WailsService.loadSettings()` answers with `BROWSER_MODE_DEFAULTS`, and the settings page saves that object over the real values. In the desktop app a failed read should show an error and block Save.
 - [ ] **Clipboard read has no size bound on Windows** (#98): `clipboard/service_windows.go` walks the buffer to a NUL. Text without one reads past the allocation, at worst a crash. Bound it with `GlobalSize`.
-- [ ] **No single-instance guard** (#113): a toast click can in rare cases start a second KeyLint, and with it a second keyboard hook. Named mutex, activation forwarded to the running instance.
+- [ ] **No single-instance guard** (#113): a toast click can in rare cases start a second KeyLint, and with it a second keyboard hook. Wails has this built in (`application.Options.SingleInstance`), so try that before a mutex of our own; the open question is whether a toast activation reaches the running instance through it.
 - [ ] **Shortcut recorder and QWERTZ** (#115): the recorder stores `event.key`, the hook matches virtual-key codes. Check Y/Z on a German layout, record from `event.code` or map consistently.
 - [ ] **Hook teardown and cross-thread access** (rest of #44): `Unregister` posts no `WM_QUIT`, so the locked message-loop thread stays; `threadID` and `hookH` are touched from other threads. A Pyramidize press during a running silent fix still copies and takes the focus. The missing state-machine tests are in section 5.
 - [ ] **Retry after a stalled response body** (#118): the Anthropic SDK retries a failed body read, but `httpAttempts` only sees timeouts up to the headers, so a second full attempt can overrun the Fix budget. Rare, untested.
 - [ ] **Fix prompt** (#80): deliberate code-switching is translated, and `markdown-struktur` and `en-german-word-ersetzen` went from 3/3 to 1/3 with #82. Measured on Haiku 4.5; the default is the `haiku` alias (Haiku 5.5) since 2026-10-08, so measure first. Numbers in `docs/fix/quality-status.md`. Eval-gated.
 
 **Held dependency**
-- [ ] **openai-go stays at 3.68** (#116): from 3.69 it refuses plain HTTP with a key, which breaks Ollama. Lift the ignore in `.github/dependabot.yml` with the fix.
+- [ ] **openai-go can move again** (#116, checked 2026-12-30): 3.69 refused plain HTTP with a key, which broke Ollama. Upstream took that back in the 3.x line; `WithUnsafeAllowHTTP` is a no-op there now. On 3.111.0 the Go tests pass with no code change, the Ollama ones included. Bump, drop the ignore in `.github/dependabot.yml`, try a real Ollama once. The restriction is announced for the next major, so v4 needs a decision then.
 
 **Improvements**
 - [ ] Output guard for the Fix path (#83): three attempts measured and removed. Read the issue before a fourth, it lists what each got wrong and what the next one needs.
