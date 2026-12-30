@@ -844,3 +844,58 @@ func TestAPipelineFailureIsNotBlamedOnTheJudge(t *testing.T) {
 		t.Errorf("exit %d, verdict %v — want the pipeline named", code, got["verdict"])
 	}
 }
+
+// TestTheOutputLimitIsReportedNotKeyed: a limit of 4096 zeroed samples that
+// 16000 does not (#96). The gain is real, but it is the limit's, so the reader
+// has to see it next to the verdict. null means that no limit was sent, which
+// is not the same as a run that did not record it.
+func TestTheOutputLimitIsReportedNotKeyed(t *testing.T) {
+	root := t.TempDir()
+	run := func(name string, limit any) string {
+		return fakeRunEdited(t, filepath.Join(root, name), "claude-sonnet-4-6", 0.80, 0.88, func(s map[string]any) {
+			if limit != "absent" {
+				s["maxTokens"] = limit
+			}
+		})
+	}
+	limitOf := func(doc map[string]any) any { return doc["config"].(map[string]any)["maxTokens"] }
+
+	base := filepath.Join(root, "baseline.json")
+	doc, code := aggregate(t, run("b1", 4096), run("b2", 4096))
+	if code != 0 || limitOf(doc) != float64(4096) {
+		t.Fatalf("exit = %d, config.maxTokens = %v, want 4096", code, limitOf(doc))
+	}
+	data, _ := json.Marshal(doc)
+	if err := os.WriteFile(base, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, code := aggregate(t, "--compare", base, run("n1", 16000), run("n2", 16000))
+	if code == 2 {
+		t.Fatalf("another output limit was refused: %v", got["verdict"])
+	}
+	if m, _ := got["maxTokens"].(map[string]any); m == nil || m["baseline"] != float64(4096) || m["now"] != float64(16000) || m["changed"] != true {
+		t.Errorf("maxTokens = %v, want the change from 4096 to 16000", got["maxTokens"])
+	}
+
+	if doc, _ := aggregate(t, run("none1", nil), run("none2", nil)); limitOf(doc) != nil {
+		t.Errorf("config.maxTokens = %v, want null where no limit was sent", limitOf(doc))
+	}
+	if doc, _ := aggregate(t, run("old1", "absent"), run("old2", "absent")); limitOf(doc) != "unrecorded" {
+		t.Errorf("config.maxTokens = %v, want unrecorded", limitOf(doc))
+	}
+	if doc, _ := aggregate(t, run("mix1", 4096), run("mix2", 16000)); fmt.Sprint(limitOf(doc)) != "[4096 16000]" {
+		t.Errorf("config.maxTokens = %v, want both limits", limitOf(doc))
+	}
+
+	// A baseline written before the field existed says so.
+	delete(doc["config"].(map[string]any), "maxTokens")
+	data, _ = json.Marshal(doc)
+	if err := os.WriteFile(base, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = aggregate(t, "--compare", base, run("n3", 16000), run("n4", 16000))
+	if m, _ := got["maxTokens"].(map[string]any); m == nil || m["baseline"] != "unrecorded" {
+		t.Errorf("maxTokens = %v, want an unrecorded baseline", got["maxTokens"])
+	}
+}

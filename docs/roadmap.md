@@ -332,5 +332,5 @@ Moved on 2026-12-30, each checked against the code that day. The linked issue is
 
 **Tests and tooling**
 - [x] Shell specs depended on the number of microtasks in `ngOnInit` (#56): they wait with `src/testing/settle.ts` now. Three extra `await`s used to turn 22 tests red; now six turn one red, the one that says the shell must subscribe at once.
-- [x] `summary.json` records the pipeline's `maxTokens` (rest of #96), null where the provider is not sent one.
+- [x] `summary.json` and the baselines record the pipeline's `maxTokens`, null where the provider is not sent one, and `--compare` shows a change next to the verdict (rest of #96).
 - [x] Update installers stayed in the temp directory (#97): KeyLint deletes them at its next start, and the updater tests keep theirs in a folder of their own.

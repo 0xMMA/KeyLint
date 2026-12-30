@@ -136,6 +136,7 @@ func TestEvalLanguage(t *testing.T) {
 		"modelRequested":    requestedModel,
 		"model":             answered.Recorded(model),
 		"claudeCodeVersion": cliVersionSpan(cliVersionAtStart, evalCLIVersion(provider)),
+		"maxTokens":         llm.OutputLimit(provider, maxTokens),
 		"promptHash":        promptHash,
 		"runsPerSample":     runs,
 		"passed":            passed,

@@ -200,11 +200,18 @@ describe('ShellComponent — theme / body class', () => {
   // Nothing replays an event that arrives before anyone listens. The other
   // tests here wait until the shell is up; this one is why it must not take
   // its time: no await before the subscriptions in ngOnInit.
-  it('listens to the shortcut from the moment it is created', () => {
+  it('listens to the shortcut and to notifications from the moment it is created', () => {
     const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     TestBed.createComponent(ShellComponent).detectChanges();
     wailsMock._shortcutPyramidize$.next('hotkey');
     expect(navigateSpy).toHaveBeenCalledWith(['/enhance']);
+
+    navigateSpy.mockClear();
+    wailsMock._silentFixOpen$.next({
+      id: 'silentfix-1', title: "Fix didn't run", body: 'No API key for Anthropic.',
+      target: 'providers', detail: '', input: '', output: '',
+    });
+    expect(navigateSpy).toHaveBeenCalled();
   });
 
   // The silent fix runs in Go (internal/features/silentfix); the shell only

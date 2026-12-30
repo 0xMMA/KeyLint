@@ -93,6 +93,10 @@ done
 # so it is reported next to the verdict instead, where it informs the reader
 # without silencing the number.
 #
+# maxTokens, the pipeline's output limit, is treated the same way: a limit that
+# is too low zeroes a sample, so a change of it can carry a verdict, and the
+# reader has to see it there.
+#
 # The models in the key are the RESOLVED ones where a run recorded them. The
 # pipeline asks for an alias ("sonnet"), and the day the provider moves that
 # alias to a new generation, the same request is a different measurement. A key
@@ -266,6 +270,11 @@ AGGREGATE=$(jq -s --argjson perSample "$PER_SAMPLE" --argjson runs "$RUNS_JSON" 
             claudeCodeVersion: (map(.claudeCodeVersion // "" | select(. != "")) | unique
                                 | if length == 0 then null else join(",") end),
             thinking: (if (.[0].thinking // "") == "" then null else .[0].thinking end),
+            # The output limit the pipeline ran with: null where none was sent,
+            # "unrecorded" for runs that predate the field (#96), a list if the
+            # runs disagree. Not keyed — reported next to a verdict instead.
+            maxTokens: (map(if has("maxTokens") then .maxTokens else "unrecorded" end) | unique
+                        | if length == 1 then .[0] else . end),
             promptVariant: .[0].promptVariant,
             # Every judge of the run, each with the ID that answered for it.
             judges: judgesOf(.[0]),
@@ -368,6 +377,8 @@ VERDICT=$(printf '%s\n' "$AGGREGATE" | jq --slurpfile base "$COMPARE" "$JQ_ROUND
                      changed: (($was.config.promptHash // null) != ($now.config.promptHash // null))},
         claudeCodeVersion: {baseline: ($was.config.claudeCodeVersion // null), now: ($now.config.claudeCodeVersion // null),
                             changed: (($was.config.claudeCodeVersion // null) != ($now.config.claudeCodeVersion // null))},
+        maxTokens: ((if ($was.config // {} | has("maxTokens")) then $was.config.maxTokens else "unrecorded" end) as $wasLimit
+                    | {baseline: $wasLimit, now: $now.config.maxTokens, changed: ($wasLimit != $now.config.maxTokens)}),
         baseline: {config: $wasKey, runs: $was.runCount, gitSHA: $was.config.gitSHA,
                    deterministic: $was.deterministic, judges: $wasJudges, samplesPassing: $was.samplesPassing},
         now:      {config: $now.configKey, runs: $now.runCount, gitSHA: $now.config.gitSHA,

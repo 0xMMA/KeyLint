@@ -3,6 +3,7 @@ package updater
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"keylint/internal/logger"
 )
@@ -20,7 +21,14 @@ const installerPattern = "KeyLint-update-*.exe"
 //
 // A package function rather than a method: Wails would offer a method of the
 // registered service to the frontend.
-func RemoveOldInstallers() {
+func RemoveOldInstallers() { removeOldInstallers(runtime.GOOS) }
+
+func removeOldInstallers(goos string) {
+	// Elsewhere KeyLint replaces itself and deletes the download. One that is
+	// left failed to apply, and the error told the user to install that file.
+	if goos != "windows" {
+		return
+	}
 	files, err := filepath.Glob(filepath.Join(os.TempDir(), installerPattern))
 	if err != nil {
 		return

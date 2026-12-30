@@ -23,6 +23,26 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// Elsewhere KeyLint replaces itself. The download is only left when that
+// failed, and then the error told the user to install that very file.
+func TestADownloadStaysWhereTheUserInstallsItByHand(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
+	file, err := os.CreateTemp("", installerPattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+
+	removeOldInstallers("linux")
+
+	if _, err := os.Stat(file.Name()); err != nil {
+		t.Errorf("the download is gone: %v", err)
+	}
+}
+
 func TestRemoveOldInstallersTakesOnlyKeyLintsOwn(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
@@ -41,7 +61,7 @@ func TestRemoveOldInstallersTakesOnlyKeyLintsOwn(t *testing.T) {
 		}
 	}
 
-	RemoveOldInstallers()
+	removeOldInstallers("windows")
 
 	if _, err := os.Stat(old.Name()); !os.IsNotExist(err) {
 		t.Errorf("the old installer is still there (%v)", err)
