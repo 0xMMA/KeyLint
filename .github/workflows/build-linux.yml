@@ -495,6 +495,35 @@ jobs:
           path: bin/KeyLint-amd64-installer.exe
           retention-days: 14
 
+  # The installer itself, run on Windows with nobody there to click: a first
+  # install, an update over a running KeyLint, and an update in a folder of the
+  # user's own. Nothing else runs it before a user does.
+  test-installer:
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v8
+        with:
+          name: KeyLint-windows-amd64-setup
+          path: dist/
+
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./scripts/test-installer.ps1 -Setup dist/KeyLint-amd64-installer.exe -Screenshots screenshots
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The dev channel: installable builds of open pull requests and of main,
   # listed in the app under Settings › About once the developer options are
   # unlocked. Published as GitHub prereleases because a release asset downloads
@@ -521,7 +550,7 @@ jobs:
   publish-dev-build:
     # e2e too: a build that failed E2E must never become what "Install main
     # build" or a PR row installs.
-    needs: [test, test-windows, e2e, build-linux, build-windows]
+    needs: [test, test-windows, test-installer, e2e, build-linux, build-windows]
     if: needs.test.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
