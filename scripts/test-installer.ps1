@@ -57,6 +57,15 @@ function Stop-KeyLint {
     Get-Process KeyLint -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 20
 }
 
+# Makes the installed exe differ from the one in the installer. Windows keeps the
+# file busy for a moment after KeyLint has ended, hence the tries.
+function Add-Byte([string] $File) {
+    foreach ($try in 1..40) {
+        try { [IO.File]::AppendAllText($File, 'x'); return } catch { Start-Sleep -Milliseconds 500 }
+    }
+    throw "$File is still in use 20 s after KeyLint was ended"
+}
+
 function Uninstall-KeyLint([string] $Dir) {
     Stop-KeyLint
     # _?= keeps the uninstaller from moving to the temp folder and returning early.
@@ -69,12 +78,12 @@ function Uninstall-KeyLint([string] $Dir) {
 Invoke-Setup 'first-install'
 $null = Wait-KeyLint 'first-install' $defaultDir
 
-# 2. An update while KeyLint runs. The installed exe gets a byte more first, so
-#    that it can be told whether it was really replaced.
+# 2. An update while KeyLint runs. The installed exe gets a byte more first, to
+#    tell afterwards whether it was really replaced.
 $exe = Join-Path $defaultDir 'KeyLint.exe'
 $shipped = (Get-FileHash $exe).Hash
 Stop-KeyLint
-[IO.File]::AppendAllText($exe, 'x')
+Add-Byte $exe
 $old = Start-Process $exe -PassThru
 Start-Sleep -Seconds 5
 if ($old.HasExited) { throw 'update: KeyLint ended before the update began, so this would prove nothing' }
