@@ -13,7 +13,7 @@
   "private": true,
   "packageManager": "npm@11.19.0",
   "dependencies": {
-    "@angular/cdk": "^22.3.4",
+    "@angular/cdk": "^22.3.5",
     "@angular/common": "^22.3.4",
     "@angular/compiler": "^22.3.4",
     "@angular/core": "^22.3.4",
