@@ -11,7 +11,9 @@ import (
 
 	"keylint/internal/app"
 	"keylint/internal/cli"
+	"keylint/internal/features/autostart"
 	"keylint/internal/features/enhance"
+	"keylint/internal/features/instance"
 	featurelogger "keylint/internal/features/logger"
 	"keylint/internal/features/notify"
 	"keylint/internal/features/pyramidize"
@@ -62,6 +64,8 @@ func main() {
 	flag.Bool("Embedding", false, "Started by Windows for a notification click (ignored)")
 	flag.Parse()
 
+	var opener instance.Opener
+	instance.YieldForeground()
 	wailsApp := application.New(application.Options{
 		Name:        "KeyLint",
 		Description: "AI-powered text enhancement",
@@ -72,6 +76,8 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
+		// Ends this process here if KeyLint is already running.
+		SingleInstance: instance.Options(AppVersion, opener.Open),
 	})
 
 	services, err := app.InitializeApp(wailsApp, app.AppIcon(appIcon))
@@ -106,6 +112,7 @@ func main() {
 	wailsApp.RegisterService(application.NewService(featurelogger.NewService()))
 
 	// Updater service — AppVersion injected at build time via ldflags.
+	updater.RemoveOldInstallers()
 	updaterSvc := updater.NewService(AppVersion, services.Settings)
 	updaterSvc.SetQuitFunc(func() {
 		// Brief delay so the frontend can display the "closing" message.
@@ -124,6 +131,9 @@ func main() {
 		Height:           800,
 		BackgroundColour: application.NewRGB(27, 38, 54),
 		URL:              "/",
+		// At sign-in KeyLint goes straight to the tray. Not before the setup
+		// is done: there the window is what the user needs.
+		Hidden: autostart.StartedAtSignIn(os.Args[1:]) && cfg.CompletedSetup,
 	})
 
 	// Hide to tray on close instead of quitting.
@@ -132,10 +142,13 @@ func main() {
 		e.Cancel()
 	})
 
+	opener.Attach(func() { window.Show().Focus() })
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { opener.Ready() })
+
 	logger.Info("window created")
 
 	// Start the system tray.
-	services.Tray.Setup(window)
+	services.Tray.Setup(opener.Open)
 
 	// The silent fix (fix shortcut): runs in Go with the window hidden, marks
 	// the tray icon while it works, and reports a failure in one small
@@ -150,9 +163,9 @@ func main() {
 	})
 	toasts.OnActivate(func(id string) {
 		// The user clicked: bringing KeyLint forward is what they asked for.
-		window.Show().Focus()
+		opener.Open()
 		if n, ok := silentFix.Notice(id); ok {
-			wailsApp.Event.Emit("silentfix:open", n)
+			opener.WhenReady(func() { wailsApp.Event.Emit("silentfix:open", n) })
 		}
 	})
 
@@ -171,11 +184,15 @@ func main() {
 	}
 	wailsApp.OnShutdown(func() { services.Shortcut.Unregister() })
 
-	// Apply saved shortcuts straight away. Every write goes through the
+	atSignIn := autostart.New(wailsApp.Autostart, AppVersion)
+	atSignIn.Started(cfg.StartOnBoot)
+
+	// Apply saved settings straight away. Every write goes through the
 	// settings service, so this sees Save and Reset to defaults alike; writes
 	// that leave the shortcuts alone (a provider switch, say) are skipped, so
 	// they do not reset a double tap in progress.
 	settings.OnSaved(services.Settings, func(old, updated settings.Settings) {
+		atSignIn.Saved(old.StartOnBoot, updated.StartOnBoot)
 		next := shortcutConfigOf(updated)
 		if hookActive.Load() {
 			if next == shortcutConfigOf(old) {
@@ -194,24 +211,25 @@ func main() {
 		logger.Info("shortcut: registered", "mode", updated.ShortcutMode, "fix", updated.ShortcutFix)
 	})
 
-	// Forward classified shortcut events to the frontend.
+	// Run what each detected shortcut stands for.
+	handlers := shortcut.Handlers{
+		// Captures the source window and copies itself — unless a fix is
+		// already running, in which case the press is dropped without
+		// touching the clipboard.
+		Fix:        func() { silentFix.Trigger() },
+		FixRunning: silentFix.Running,
+		Pyramidize: func(source string) {
+			pyramidizeSvc.CaptureSourceApp()
+			if err := services.Clipboard.CopyFromForeground(); err != nil {
+				logger.Warn("shortcut: CopyFromForeground failed", "err", err)
+			}
+			opener.Open()
+			opener.WhenReady(func() { wailsApp.Event.Emit("shortcut:pyramidize", source) })
+		},
+	}
 	go func() {
 		for event := range services.Shortcut.Triggered() {
-			logger.Info("shortcut: action", "action", event.Action, "source", event.Source)
-			switch event.Action {
-			case "fix":
-				// Captures the source window and copies itself — unless a
-				// fix is already running, in which case the press is dropped
-				// without touching the clipboard.
-				silentFix.Trigger()
-			case "pyramidize":
-				pyramidizeSvc.CaptureSourceApp()
-				if err := services.Clipboard.CopyFromForeground(); err != nil {
-					logger.Warn("shortcut: CopyFromForeground failed", "err", err)
-				}
-				window.Show().Focus()
-				wailsApp.Event.Emit("shortcut:pyramidize", event.Source)
-			}
+			shortcut.Route(event, handlers)
 		}
 	}()
 

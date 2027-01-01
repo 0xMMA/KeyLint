@@ -1416,6 +1416,102 @@ describe('SettingsComponent — which provider is in use', () => {
     expect(q('provider-not-ready-openai')).toBeNull();
   });
 
+  it('gives the focus back to Edit key when the edit is cancelled or saved', async () => {
+    await render({ active: 'claude', keys: { claude: 'keyring' } });
+    // Focus only lands in a document.
+    document.body.appendChild(el);
+    try {
+      const edit = () => q('key-edit-claude')!.querySelector('button')!;
+      for (const leave of [
+        () => q('key-cancel-claude')!.querySelector('button')!.click(),
+        () => q('key-input-claude')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+        () => {
+          const input = q('key-input-claude') as HTMLInputElement;
+          input.value = 'sk-new';
+          input.dispatchEvent(new Event('input'));
+          fixture.detectChanges();
+          q('key-save-claude')!.querySelector('button')!.click();
+        },
+      ]) {
+        edit().click();
+        await settle();
+        expect(document.activeElement).toBe(q('key-input-claude'));
+        leave();
+        await settle();
+        expect(q('key-input-claude')).toBeNull();
+        expect(document.activeElement).toBe(edit());
+      }
+    } finally {
+      el.remove();
+    }
+  });
+
+  // #61: after starting Ollama the card kept saying it was not running until
+  // the page was left and opened again.
+  describe('Ollama started while Settings is open', () => {
+    const started = () => wailsMock.refreshModels.mockResolvedValue({
+      ...defaultModelList, models: [{ ...defaultModelList.models[0], id: 'llama3' }], source: 'live',
+    });
+
+    it('Check again asks past the cached failure and shows what it found', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      expect(q('provider-not-ready-ollama')).not.toBeNull();
+      started();
+      q('ollama-recheck')!.querySelector('button')!.click();
+      await settle();
+
+      expect(wailsMock.refreshModels).toHaveBeenCalledWith('ollama');
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+      expect(q('provider-not-ready-ollama')).toBeNull();
+      expect(fixture.componentInstance.optionsFor('ollama', 'fix').map(o => o.id)).toContain('llama3');
+    });
+
+    it('the note about the failed fix goes once Ollama is found, whoever asked', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      fixture.componentInstance.silentFixNote = { title: 'Ollama is not running', message: 'Start it.', target: 'providers', source: '' } as never;
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(q('silent-fix-note')).not.toBeNull();
+
+      started();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+      expect(q('silent-fix-note')).toBeNull();
+    });
+
+    // The click that brings the window back is a focus first, then the click.
+    it('Check again shows that it works when the window focus asked first', async () => {
+      await render({ active: 'ollama', ollamaSource: 'unreachable' });
+      let answer!: (list: unknown) => void;
+      wailsMock.refreshModels.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      const button = () => q('ollama-recheck')!.querySelector('button')!;
+
+      window.dispatchEvent(new Event('focus'));
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+      button().click();
+      expect(button().getAttribute('aria-busy')).toBe('true');
+      expect(wailsMock.refreshModels).toHaveBeenCalledTimes(1);
+
+      answer({ models: [], source: 'unreachable' });
+      await settle();
+      expect(button().getAttribute('aria-busy')).not.toBe('true');
+    });
+
+    it('coming back to the window asks by itself', async () => {
+      await render({ active: 'claude', ollamaSource: 'unreachable' });
+      started();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(q('ollama-status-tag')!.textContent).toContain('Running at');
+
+      // Found: from here on there is nothing to look for.
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(wailsMock.refreshModels).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('says when an environment variable supplies the key, and which one', async () => {
     await render({ active: 'claude', keys: { claude: 'env' } });
 
@@ -2176,5 +2272,78 @@ describe('SettingsComponent — OpenRouter', () => {
     expect(q('fix-fast-note')?.textContent).toContain('Anthropic: Claude Haiku 5.5');
     expect(q('effort-fix-openrouter')).not.toBeNull();
     expect(q('effort-note')?.textContent).toMatch(/reasoning/);
+  });
+});
+
+// #112: loadSettings used to answer a failed read with built-in defaults, and
+// Save then wrote those over the user's real settings.
+describe('SettingsComponent when the settings cannot be read', () => {
+  let wailsMock: ReturnType<typeof createWailsMock>;
+  let fixture: ComponentFixture<SettingsComponent>;
+  let el: HTMLElement;
+
+  // Zoneless: a plain field set from a promise does not mark the view.
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise(r => setTimeout(r));
+    }
+  };
+  const click = (testid: string) =>
+    el.querySelector<HTMLButtonElement>(`[data-testid="${testid}"] button`)!.click();
+
+  beforeEach(async () => {
+    wailsMock = createWailsMock();
+    wailsMock.getKeyStatus.mockResolvedValue({ ...defaultKeyStatus });
+    await TestBed.configureTestingModule({
+      imports: [SettingsComponent],
+      providers: [
+        { provide: WailsService, useValue: wailsMock },
+        { provide: ActivatedRoute, useValue: makeActivatedRoute() },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(SettingsComponent);
+    el = fixture.nativeElement;
+  });
+
+  it('says so and offers no form, so nothing can be saved over them', async () => {
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    await settle();
+
+    const error = el.querySelector('[data-testid="settings-load-error"]');
+    expect(error?.textContent).toContain('could not read your settings');
+    expect(error?.textContent).toContain('bridge gone');
+    expect(el.querySelector('[data-testid="save-btn"]')).toBeNull();
+    expect(el.querySelector('kl-tabs')).toBeNull();
+    expect(wailsMock.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows the form once Try again gets through', async () => {
+    wailsMock.loadSettings.mockRejectedValueOnce(new Error('bridge gone'));
+    wailsMock.loadSettings.mockResolvedValue({ ...defaultSettings, log_level: 'debug' });
+    await settle();
+    click('settings-reload-btn');
+    await settle();
+
+    expect(el.querySelector('[data-testid="settings-load-error"]')).toBeNull();
+    expect(el.querySelector('kl-tabs')).toBeTruthy();
+    expect(fixture.componentInstance.settings?.log_level).toBe('debug');
+  });
+
+  it('drops the old form when a reset worked but the result cannot be read', async () => {
+    wailsMock.loadSettings.mockResolvedValueOnce({ ...defaultSettings, log_level: 'debug' });
+    await settle();
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    await fixture.componentInstance.resetToDefaults();
+    await settle();
+
+    expect(wailsMock.resetSettings).toHaveBeenCalled();
+    const error = el.querySelector('[data-testid="settings-load-error"]')!.textContent;
+    expect(error).toContain('were reset');
+    expect(error).not.toContain('not touched');
+    // Saving the form from before would undo the reset.
+    expect(el.querySelector('[data-testid="save-btn"]')).toBeNull();
   });
 });

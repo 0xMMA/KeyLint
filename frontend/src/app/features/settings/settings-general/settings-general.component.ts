@@ -85,7 +85,7 @@ import { ShortcutRecorderComponent } from '../shortcut-recorder/shortcut-recorde
       </app-settings-section>
 
       <app-settings-section heading="Startup and logging">
-        <app-setting-row data-testid="start-on-boot-section" label="Start on boot" forId="start-on-boot">
+        <app-setting-row data-testid="start-on-boot-section" label="Start on boot" forId="start-on-boot" hint="Starts KeyLint in the tray when you sign in to your computer.">
           <kl-switch inputId="start-on-boot" ariaLabel="Start on boot" [(ngModel)]="s.start_on_boot" />
         </app-setting-row>
         <app-setting-row data-testid="log-level-section" label="Log level" forId="log-level">

@@ -6,7 +6,7 @@
 - `vi.mock()` of a relative (or absolute) path is blocked by the Angular Vitest runner — up to 21.2.0 it was blocked outright, since 21.2.1 only paths starting with `.` or `/` throw. The bindings and every app module are imported by relative path, so in practice: use Angular DI mocking instead
 - Mock pattern: `createWailsMock()` from `frontend/src/testing/wails-mock.ts`, inject via `{ provide: WailsService, useValue: wailsMock }`
 - DOM-first assertions: assert on what the user sees (`data-testid` attributes), not internal state
-- After `fixture.detectChanges()`, always `await fixture.whenStable()` before querying async-loaded DOM
+- Before querying async-loaded DOM, `await settle(fixture)` (`src/testing/settle.ts`). `whenStable()` alone does not wait for a component's own promises (zoneless): it resolves after a few microtasks, so the test depends on how many `await`s the component contains (#56)
 - NG0100 fix: call `fixture.detectChanges()` twice, or pre-set async state before the first call
 - Zoneless: a plain field set from the test does not mark the view dirty, so `detectChanges()` skips it and then reports NG0100. Mark it first — `fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()` (see `fix.component.spec.ts`) — or drive the state through signals
 - CDK overlays (kl-select, klTooltip) render into `.cdk-overlay-container` on `<body>`, outside the fixture: query `document`, and empty the container in `afterEach` (spec files share a document)
@@ -71,6 +71,8 @@ changed with it, and the builder sets neither:
 ## Go Tests
 
 Settings tests use `XDG_CONFIG_HOME` env override to redirect file I/O to a temp dir.
+
+Win32 code runs in CI: the `test-windows` job (`build-linux.yml`) runs the packages listed there on Windows. Put such a test in `*_windows_test.go`; a package not on the list yet has to be added.
 
 ## E2E (Playwright)
 

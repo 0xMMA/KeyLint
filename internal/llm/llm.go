@@ -52,7 +52,8 @@ type Request struct {
 	// it through settings and llm.DefaultModel; this package does not guess.
 	Model string
 	// MaxTokens caps the response length. Only providers whose API requires it
-	// (Anthropic) send it; the others keep the request shape they had before.
+	// (Anthropic, on both routes) and OpenRouter send it; the others keep the
+	// request shape they had before. See OutputLimit.
 	MaxTokens int
 	// JSONMode asks for a JSON object without saying what shape. It is the
 	// weaker constraint, used when a caller parses JSON but schema enforcement

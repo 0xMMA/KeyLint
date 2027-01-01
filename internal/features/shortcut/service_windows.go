@@ -33,6 +33,7 @@ var (
 	unhookWindowsHookEx = user32.NewProc("UnhookWindowsHookEx")
 	callNextHookEx      = user32.NewProc("CallNextHookEx")
 	getMessage          = user32.NewProc("GetMessageW")
+	peekMessage         = user32.NewProc("PeekMessageW")
 	setTimer            = user32.NewProc("SetTimer")
 	killTimer           = user32.NewProc("KillTimer")
 	postThreadMessage   = user32.NewProc("PostThreadMessageW")
@@ -64,6 +65,7 @@ const wmApp = 0x8000
 const (
 	wmAction = wmApp + 1 // WParam: 0=fix, 1=pyramidize
 	wmReset  = wmApp + 2 // clear double-tap state on the pump thread
+	wmStop   = wmApp + 3 // remove the hook and end the pump thread
 )
 
 // Double-tap state phases. The trigger key is known to be physically down in
@@ -79,10 +81,17 @@ const (
 )
 
 type windowsService struct {
-	ch       chan ShortcutEvent
-	hookH    uintptr // hook handle
-	threadID uint32
-	paused   atomic.Bool // true = shortcut detection disabled (e.g. during recording)
+	ch     chan ShortcutEvent
+	paused atomic.Bool // true = shortcut detection disabled (e.g. during recording)
+	// threadID is the pump thread's, 0 while there is none. The only thing
+	// about that thread others need: they reach it by posting to it.
+	threadID atomic.Uint32
+	// hookProc is made once: the runtime never frees a callback.
+	hookProc     uintptr
+	hookProcOnce sync.Once
+	// done is closed when the pump thread has removed its hook. Touched by
+	// Register and Unregister only, which the app does not call at once.
+	done chan struct{}
 
 	// Configuration — guarded by mu for hot-reload from UpdateConfig.
 	mu              sync.Mutex
@@ -91,9 +100,10 @@ type windowsService struct {
 	pyramidizeCombo KeyCombo
 	doubleTapDelay  uint32 // milliseconds
 
-	// State — written only on the pump thread (hook callback and message loop
+	// State — touched only on the pump thread (hook callback and message loop
 	// both run there), so no lock is needed. Other threads ask for a change by
-	// posting wmReset instead of touching these fields.
+	// posting wmReset or wmStop instead of touching these fields.
+	hookH          uintptr  // hook handle
 	tapState       tapPhase // double-tap detection phase
 	timerID        uintptr  // ID returned by SetTimer for the running double-tap timer (0 = none)
 	mods           modState // held modifier keys, resynchronised before a trigger key is matched
@@ -125,37 +135,57 @@ func (s *windowsService) Register(cfg ShortcutConfig) error {
 		return err
 	}
 
+	s.hookProcOnce.Do(func() { s.hookProc = syscall.NewCallback(s.hookCallback) })
 	ready := make(chan error, 1)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+		// Never unlocked: the thread ends with this goroutine.
 		runtime.LockOSThread()
 
+		// A thread has no message queue until it asks for one, and a message
+		// posted before that is lost.
+		var m msg
+		peekMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0)
 		tid, _, _ := getThreadId.Call()
-		s.threadID = uint32(tid)
 
-		hookProc := syscall.NewCallback(s.hookCallback)
-		h, _, err := setWindowsHookEx.Call(whKeyboardLL, hookProc, 0, 0)
+		h, _, err := setWindowsHookEx.Call(whKeyboardLL, s.hookProc, 0, 0)
 		if h == 0 {
 			logger.Error("shortcut: SetWindowsHookEx failed", "err", err)
 			ready <- fmt.Errorf("SetWindowsHookEx failed: %w", err)
 			return
 		}
 		s.hookH = h
+		s.threadID.Store(uint32(tid))
 		logger.Info("shortcut: WH_KEYBOARD_LL hook installed")
 		ready <- nil
 
 		s.messageLoop()
-	}()
-	return <-ready
-}
 
-func (s *windowsService) Unregister() {
-	// The timer belongs to the pump thread and can only be killed there. If the
-	// loop is already gone, the timer died with the thread anyway.
-	s.postReset()
-	if s.hookH != 0 {
+		s.threadID.Store(0)
+		s.stopTimer()
 		unhookWindowsHookEx.Call(s.hookH)
 		s.hookH = 0
 		logger.Info("shortcut: hook uninstalled")
+	}()
+	if err := <-ready; err != nil {
+		return err
+	}
+	s.done = done
+	return nil
+}
+
+// Unregister removes the hook and ends the pump thread, which does both
+// itself: the timer can only be killed there, and the hook handle is its own.
+func (s *windowsService) Unregister() {
+	if !s.post(wmStop, 0) {
+		return
+	}
+	select {
+	case <-s.done:
+	case <-time.After(time.Second):
+		// Shutdown must not hang on it: Windows drops the hook with the process.
+		logger.Warn("shortcut: the hook thread did not stop in time")
 	}
 }
 
@@ -385,27 +415,33 @@ func (s *windowsService) stopTimer() {
 	}
 }
 
-func (s *windowsService) postAction(action uintptr) {
-	postThreadMessage.Call(uintptr(s.threadID), wmAction, action, 0)
+// post sends a message to the pump thread, and reports false when there is none.
+func (s *windowsService) post(message, wParam uintptr) bool {
+	tid := s.threadID.Load()
+	if tid == 0 {
+		return false
+	}
+	ok, _, _ := postThreadMessage.Call(uintptr(tid), message, wParam, 0)
+	return ok != 0
 }
+
+func (s *windowsService) postAction(action uintptr) { s.post(wmAction, action) }
 
 // postReset asks the pump thread to drop any in-progress detection. A
 // SetTimer(NULL, …) timer belongs to the thread that created it, so KillTimer
 // only works there — callers on other threads must go through the message loop.
-func (s *windowsService) postReset() {
-	if s.threadID == 0 {
-		return
-	}
-	postThreadMessage.Call(uintptr(s.threadID), wmReset, 0, 0)
-}
+func (s *windowsService) postReset() { s.post(wmReset, 0) }
 
+// messageLoop runs until wmStop.
 func (s *windowsService) messageLoop() {
 	logger.Info("shortcut: message loop started")
 	var m msg
 	for {
-		ret, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-		if ret == 0 {
-			break
+		ret, _, err := getMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		// 0 is WM_QUIT, -1 an error; after either there is nothing to handle.
+		if int32(ret) <= 0 {
+			logger.Warn("shortcut: message loop ended", "ret", int32(ret), "err", err)
+			return
 		}
 		switch m.Message {
 		case wmTimer:
@@ -428,6 +464,8 @@ func (s *windowsService) messageLoop() {
 				s.tapState = tapIdle
 				s.postAction(0) // fix
 			}
+		case wmStop:
+			return
 		case wmReset:
 			s.stopTimer()
 			s.tapState = tapIdle

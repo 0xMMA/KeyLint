@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { Subscription } from 'rxjs';
+import { LogService } from '../../core/log.service';
 import { WailsService, type Settings, type SourcePreset } from '../../core/wails.service';
 import { describeError } from '../../core/error-message';
 import {
@@ -722,6 +723,7 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
   constructor(
     private readonly wails: WailsService,
     private readonly svc: TextEnhancementService,
+    private readonly log: LogService,
     private readonly cdr: ChangeDetectorRef,
     private readonly host: ElementRef<HTMLElement>,
   ) {}
@@ -736,9 +738,14 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
     // Re-read on every visit: the component is destroyed on navigation, and
     // this is where a provider, model or effort chosen in Settings reaches
     // the line under the form choice.
-    const settings = await this.wails.loadSettings();
-    this.settingsProvider = settings.active_provider ?? '';
-    this.settingsModels = settings.models ?? null;
+    // Without them only that line stays empty: a run takes its provider from
+    // the backend's own copy.
+    const settings = await this.wails.loadSettings().catch(e => {
+      this.log.warn(`pyramidize: settings not read: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    });
+    this.settingsProvider = settings?.active_provider ?? '';
+    this.settingsModels = settings?.models ?? null;
     this.bedrock = bedrockConnectionOf(settings);
 
     // Not awaited: for the claude-code provider this probes the CLI, which
@@ -946,10 +953,9 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         text: made.original,
         documentType: form,
         customInstructions: instructions.trim(),
-        // Provider, model and effort: whatever Settings say (the backend reads them).
+        // Whatever Settings say: the CLI overrides these, the app never does.
         provider: '',
         model: '',
-        effort: '',
         promptVariant: 0,
       });
       if (seq !== runSeq) return; // cancelled, or overtaken by a newer run
@@ -1034,9 +1040,6 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         originalText: target.original,
         instruction,
         documentType: target.docType,
-        provider: '',
-        model: '',
-        effort: '',
       });
       if (seq !== runSeq) return;
       addTrace(`Refined: "${instruction.slice(0, 30)}"`, target.text, target.id);
@@ -1122,9 +1125,6 @@ export class TextEnhancementComponent implements OnInit, OnDestroy {
         originalText: target.original,
         selectedText,
         instruction,
-        provider: '',
-        model: '',
-        effort: '',
       });
       if (seq !== runSeq) return;
       const at = target.text.slice(start, start + selectedText.length) === selectedText

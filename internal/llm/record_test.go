@@ -36,3 +36,16 @@ func TestModelRecorderRecordsWhatAnswered(t *testing.T) {
 		t.Errorf("two models: %q", got)
 	}
 }
+
+// An eval through the Claude Code CLI (the default) has no limit of KeyLint's,
+// and a number in summary.json would say it had.
+func TestOutputLimitIsRecordedOnlyWhereItIsSent(t *testing.T) {
+	for provider, want := range map[string]any{
+		ProviderClaude: 2048, ProviderBedrock: 2048, ProviderOpenRouter: 2048,
+		ProviderClaudeCode: nil, ProviderOpenAI: nil, ProviderOllama: nil,
+	} {
+		if got := OutputLimit(provider, 2048); got != want {
+			t.Errorf("OutputLimit(%s) = %v, want %v", provider, got, want)
+		}
+	}
+}

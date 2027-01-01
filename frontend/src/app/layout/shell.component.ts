@@ -116,6 +116,9 @@ export class ShellComponent implements OnInit, OnDestroy {
         void this.router.navigate(['/enhance']);
       }),
     );
+    // Started at sign-in, KeyLint has no window yet: the shortcut can come
+    // while the page is still loading, before anything here listens.
+    if (this.wails.hasPendingPyramidize()) void this.router.navigate(['/enhance']);
   }
 
   goToAbout(): void {

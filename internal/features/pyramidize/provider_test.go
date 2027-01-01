@@ -452,39 +452,17 @@ func TestCallAISyncSendsTheProvidersPyramidizeEffort(t *testing.T) {
 	}
 }
 
-// TestCallAISyncEffortOverride: a request can carry an effort for one run,
-// the way it carries a model (no app caller since the choice page; the
-// request type keeps the field until the dead overrides are removed). "" follows settings, "none" sends none
-// whatever settings say, a level wins over settings, and anything else is
-// ignored like an unknown level in settings is. The judge's noEffort wins
-// over all of it.
-func TestCallAISyncEffortOverride(t *testing.T) {
-	cases := []struct {
-		name     string
-		opts     aiOpts
-		settings string
-		want     string
-	}{
-		{"empty follows settings", aiOpts{}, "high", "high"},
-		{"a level wins over settings", aiOpts{effort: "low"}, "high", "low"},
-		{"a level with nothing in settings", aiOpts{effort: "max"}, "", "max"},
-		{"none sends none", aiOpts{effort: EffortNone}, "high", ""},
-		{"an unknown value is ignored", aiOpts{effort: "turbo"}, "high", "high"},
-		{"the judge's noEffort wins", aiOpts{effort: "max", noEffort: true}, "high", ""},
+// TestTheJudgesCallTakesNoEffort: noEffort wins over whatever settings say.
+func TestTheJudgesCallTakesNoEffort(t *testing.T) {
+	svc, rec := newTestService()
+	cfg := settings.Default()
+	cfg.ActiveProvider = llm.ProviderClaude
+	cfg.Models = map[string]settings.FeatureModels{llm.ProviderClaude: {PyramidizeEffort: "high"}}
+	if _, err := svc.callAISync(context.Background(), cfg, aiOpts{noEffort: true}, "k", "system", "user", nil); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			svc, rec := newTestService()
-			cfg := settings.Default()
-			cfg.ActiveProvider = llm.ProviderClaude
-			cfg.Models = map[string]settings.FeatureModels{llm.ProviderClaude: {PyramidizeEffort: tc.settings}}
-			if _, err := svc.callAISync(context.Background(), cfg, tc.opts, "k", "system", "user", nil); err != nil {
-				t.Fatal(err)
-			}
-			if got := rec.client.gotRequest.Effort; got != tc.want {
-				t.Errorf("Effort = %q, want %q", got, tc.want)
-			}
-		})
+	if got := rec.client.gotRequest.Effort; got != "" {
+		t.Errorf("Effort = %q, want none", got)
 	}
 }
 
@@ -497,10 +475,9 @@ func (c *effortClient) Complete(_ context.Context, req llm.Request) (llm.Respons
 	return llm.Response{Text: replyV3}, nil
 }
 
-// TestTheRequestEffortReachesEveryPanelCall: Pyramidize, a whole-text change
-// and a splice all carry the effort their request names, as they carry its
-// model.
-func TestTheRequestEffortReachesEveryPanelCall(t *testing.T) {
+// TestTheEffortInSettingsReachesEveryPanelCall: Pyramidize, a whole-text
+// change and a splice all run on the effort chosen for Pyramidize.
+func TestTheEffortInSettingsReachesEveryPanelCall(t *testing.T) {
 	cfg := settings.Default()
 	cfg.ActiveProvider = llm.ProviderClaude
 	cfg.Models = map[string]settings.FeatureModels{llm.ProviderClaude: {PyramidizeEffort: "high"}}
@@ -509,19 +486,15 @@ func TestTheRequestEffortReachesEveryPanelCall(t *testing.T) {
 	client := &effortClient{}
 	svc.newClient = func(string, llm.Config) (llm.Client, error) { return client, nil }
 
-	if _, err := svc.Pyramidize(PyramidizeRequest{
-		Text: "draft", DocumentType: "email", Effort: "max",
-	}); err != nil {
+	if _, err := svc.Pyramidize(PyramidizeRequest{Text: "draft", DocumentType: "email"}); err != nil {
 		t.Fatalf("Pyramidize: %v", err)
 	}
 	// The replies do not fit these two calls' schemas; only the request matters here.
-	_, _ = svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: "o", Instruction: "i", Effort: "low"})
-	_, _ = svc.Splice(SpliceRequest{FullCanvas: "c", OriginalText: "o", SelectedText: "c", Instruction: "i", Effort: EffortNone})
+	_, _ = svc.RefineGlobal(RefineGlobalRequest{FullCanvas: "c", OriginalText: "o", Instruction: "i"})
 	_, _ = svc.Splice(SpliceRequest{FullCanvas: "c", OriginalText: "o", SelectedText: "c", Instruction: "i"})
 
-	want := []string{"max", "low", "", "high"}
-	if strings.Join(client.efforts, ",") != strings.Join(want, ",") {
-		t.Errorf("efforts = %q, want %q", client.efforts, want)
+	if got := strings.Join(client.efforts, ","); got != "high,high,high" {
+		t.Errorf("efforts = %q, want high on all three calls", got)
 	}
 }
 

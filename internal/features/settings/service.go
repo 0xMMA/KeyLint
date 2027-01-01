@@ -687,6 +687,13 @@ func (s *Service) ListModels(provider string) llm.ModelList {
 	return llm.CuratedModels(provider, llm.ModelSourceUnreachable)
 }
 
+// RefreshModels asks the provider again, past the cache: the user acted on what
+// the last answer said — started Ollama, pulled a model — and says so (#61).
+func (s *Service) RefreshModels(provider string) llm.ModelList {
+	s.forgetModelList(provider)
+	return s.ListModels(provider)
+}
+
 // listOpenRouter lists OpenRouter's catalogue without a cache of its own: llm
 // keeps the one cache, which every completion reads as well, so a listing and
 // the next hotkey press share one request — and its lifetimes follow the same

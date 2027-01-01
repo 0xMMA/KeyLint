@@ -60,7 +60,11 @@ ManifestDPIAware true
 # !define MUI_WELCOMEFINISHPAGE_BITMAP "resources\leftimage.bmp" #Include this to add a bitmap on the left side of the Welcome Page. Must be a size of 164x314
 !define MUI_FINISHPAGE_NOAUTOCLOSE # Wait on the INSTFILES page so the user can take a look into the details of the installation steps
 !define MUI_ABORTWARNING # This will warn the user if they exit from the installer.
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXECUTABLE}"
+# Through Explorer, so KeyLint runs as the user: started from here directly it
+# would be elevated like this installer, and starting KeyLint again could not
+# reach it (internal/features/instance).
+!define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""
 !define MUI_FINISHPAGE_RUN_TEXT "Launch ${INFO_PRODUCTNAME}"
 
 !insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
@@ -124,6 +128,10 @@ Section "uninstall"
     # harmless keys stay behind.
     DeleteRegKey HKCU "Software\Classes\AppUserModelId\${INFO_PRODUCTNAME}"
     DeleteRegKey HKCU "Software\Classes\CLSID\{CEF3EFCF-75E1-4709-9868-A73D680E3BEE}"
+    # "Start on boot" (internal/features/autostart), and what Task Manager
+    # remembers about it. Same user caveat as above.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KeyLint"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "KeyLint"
     # The toast icon the app writes to its user's cache (os.UserCacheDir).
     # RMDir without /r: the folder goes only if nothing else is in it.
     SetShellVarContext current

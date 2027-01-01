@@ -265,7 +265,7 @@ describe('TextEnhancementComponent (Pyramidize: Text → Form → Result)', () =
 
     const req = svcMock.pyramidize.mock.calls[0][0];
     expect(req).toEqual(expect.objectContaining({
-      text: ORIGINAL, documentType: 'memo', customInstructions: 'in English', provider: '', model: '', effort: '',
+      text: ORIGINAL, documentType: 'memo', customInstructions: 'in English', provider: '', model: '',
     }));
     expect(req).not.toHaveProperty('communicationStyle');
     expect(req).not.toHaveProperty('relationshipLevel');
@@ -478,8 +478,6 @@ describe('TextEnhancementComponent (Pyramidize: Text → Form → Result)', () =
 
     const req = svcMock.refineGlobal.mock.calls[0][0];
     expect(req).toEqual(expect.objectContaining({ fullCanvas: 'Body', originalText: ORIGINAL, instruction: 'Make it shorter', documentType: 'email' }));
-    // Settings decide provider, model and effort: the page overrides none (E3 phase 3).
-    expect(req).toEqual(expect.objectContaining({ provider: '', model: '', effort: '' }));
     expect(req).not.toHaveProperty('communicationStyle');
     expect(q<HTMLTextAreaElement>('canvas-textarea')!.value).toBe('Refined canvas text');
     expect(traceLabels().at(-1)).toBe('Refined: "Make it shorter"');
@@ -528,6 +526,8 @@ describe('TextEnhancementComponent (Pyramidize: Text → Form → Result)', () =
     last.dispatchEvent(new MouseEvent('mouseenter'));
     await settle();
     expect(q('trace-peek-content')!.textContent).toBe('First version');
+    // Leaving the entry to reach a button closes the preview, so it has none.
+    expect(q('trace-peek-overlay')!.querySelector('button')).toBeNull();
 
     last.click();
     await settle();
@@ -577,9 +577,35 @@ describe('TextEnhancementComponent (Pyramidize: Text → Form → Result)', () =
     await component.applySelectionInstruction();
     await settle();
     expect(svcMock.splice).toHaveBeenCalledWith(expect.objectContaining({
-      selectedText: 'text', instruction: 'bolder', provider: '', model: '', effort: '',
+      selectedText: 'text', instruction: 'bolder',
     }));
     expect(q<HTMLTextAreaElement>('canvas-textarea')!.value).toBe('Some Rewritten to change');
+  });
+
+  it('Retry repeats a failed splice with the same passage and instruction', async () => {
+    await result('Some text to change');
+    const textarea = q<HTMLTextAreaElement>('canvas-textarea')!;
+    textarea.setSelectionRange(5, 9);
+    textarea.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 300, clientY: 200 }));
+    await settle();
+    const input = q<HTMLInputElement>('selection-instruction-input')!;
+    input.value = 'bolder';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    textarea.setSelectionRange(5, 9);
+    svcMock.splice.mockRejectedValueOnce(new Error('overloaded'));
+    await component.applySelectionInstruction();
+    await settle();
+    expect(q('error-row')!.textContent).toContain('overloaded');
+
+    // The bubble is closed and the selection gone by now.
+    q<HTMLTextAreaElement>('canvas-textarea')!.setSelectionRange(0, 0);
+    button('retry-btn').click();
+    await settle();
+    expect(svcMock.splice).toHaveBeenCalledTimes(2);
+    expect(svcMock.splice).toHaveBeenLastCalledWith(expect.objectContaining({ selectedText: 'text', instruction: 'bolder' }));
+    expect(q<HTMLTextAreaElement>('canvas-textarea')!.value).toBe('Some Rewritten to change');
+    expect(q('error-row')).toBeNull();
   });
 
   it('copies the result shown as Markdown', async () => {
@@ -946,6 +972,14 @@ describe('TextEnhancementComponent — Pyramidize shortcut from another page', (
     await mount();
     expect(fixture.componentInstance.originalTextView).toBe('text copied before the page opened');
     expect(fixture.componentInstance.shownStep).toBe('choice');
+  });
+
+  it('still takes the text when the settings cannot be read (#112)', async () => {
+    wailsMock.loadSettings.mockRejectedValue(new Error('bridge gone'));
+    wailsMock.takePendingPyramidize.mockReturnValueOnce(true);
+    await mount();
+    expect(fixture.componentInstance.originalTextView).toBe('text copied before the page opened');
+    expect(fixture.componentInstance.canRun).toBe(true);
   });
 
   it('leaves the page alone when nothing is pending', async () => {

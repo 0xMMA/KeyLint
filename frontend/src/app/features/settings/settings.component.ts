@@ -57,9 +57,20 @@ interface ProviderKey {
     SettingsGeneralComponent, AppPresetsComponent, SettingsAboutComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
+  host: { '(window:focus)': 'onWindowFocus()' },
   template: `
     <div class="settings-page">
       <h1 class="m-0 mb-2 text-2xl font-bold tracking-tight text-fg-strong">Settings</h1>
+      @if (loadError) {
+        <div class="mt-4 flex flex-col items-start gap-4">
+          <kl-message data-testid="settings-load-error" severity="error">
+            <span>{{ loadErrorAfterReset
+              ? 'Your settings were reset, but KeyLint could not read them back.'
+              : 'KeyLint could not read your settings, so there is nothing to change here right now. Your saved settings were not touched.' }} ({{ loadError }})</span>
+          </kl-message>
+          <kl-button data-testid="settings-reload-btn" icon="refresh-cw" loadingLabel="Trying again…" [loading]="reloading" (click)="reload()">Try again</kl-button>
+        </div>
+      }
       @if (settings) {
         <kl-tabs [(value)]="activeTab" ariaLabel="Settings sections">
           <kl-tab value="general">General</kl-tab>
@@ -200,6 +211,16 @@ interface ProviderKey {
                           loadingLabel="Checking…"
                           [loading]="claudeCodeChecking"
                           (click)="recheckClaudeCode(true)"
+                        >Check again</kl-button>
+                      } @else if (p.value === 'ollama') {
+                        <kl-button
+                          data-testid="ollama-recheck"
+                          size="sm"
+                          variant="ghost"
+                          icon="refresh-cw"
+                          loadingLabel="Checking…"
+                          [loading]="ollamaChecking"
+                          (click)="recheckOllama(true)"
                         >Check again</kl-button>
                       } @else if (keyFor(p.value); as pk) {
                         <!-- Bedrock takes a key only in key mode. -->
@@ -409,6 +430,11 @@ interface ProviderKey {
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   settings: AppSettings | null = null;
+  /** Why the settings could not be read, or ''. Set, there is no form. */
+  loadError = '';
+  /** The read that failed was the one after Reset to defaults. */
+  loadErrorAfterReset = false;
+  reloading = false;
   saved = false;
   keyError = '';
   /** Two-way bound to the tabs, so the General tab's pointer can switch it. */
@@ -461,6 +487,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   /** Null until the first detection run finishes. */
   claudeCodeStatus: ClaudeCodeStatus | null = null;
   claudeCodeChecking = false;
+  /** The Ollama card's Check again is at work. */
+  ollamaChecking = false;
+  /** Any recheck of Ollama is, the ones on window focus included. */
+  private ollamaAsking = false;
   /** Detection can take seconds; the user may navigate away meanwhile. */
   private destroyed = false;
   private readonly subs = new Subscription();
@@ -533,7 +563,22 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       }
     }));
-    this.settings = await this.wails.loadSettings();
+    await this.loadPage();
+  }
+
+  /**
+   * Reads the settings and everything the page shows beside them. When the
+   * settings cannot be read there is no form: one filled with anything else
+   * would be saved over the user's own (#112).
+   */
+  private async loadPage(): Promise<void> {
+    try {
+      this.settings = await this.wails.loadSettings();
+    } catch (e) {
+      this.showLoadError(e);
+      return;
+    }
+    this.loadError = '';
     this.savedOllamaURL = this.settings?.providers?.ollama_url ?? '';
     this.bedrockConnection = bedrockConnectionOf(this.settings);
     this.log.info('settings: loaded');
@@ -554,6 +599,26 @@ export class SettingsComponent implements OnInit, OnDestroy {
     // Same for the model lists: a round trip per provider (OpenRouter's only
     // while it is the one in use; see listsNow).
     void this.loadModelOptions();
+  }
+
+  private showLoadError(e: unknown, afterReset = false): void {
+    this.settings = null;
+    this.loadErrorAfterReset = afterReset;
+    this.loadError = e instanceof Error ? e.message : String(e);
+    this.log.error(`settings: load failed: ${this.loadError}`);
+    if (!this.destroyed) this.cdr.detectChanges();
+  }
+
+  /** "Try again" on the load error. */
+  async reload(): Promise<void> {
+    this.reloading = true;
+    this.cdr.detectChanges();
+    try {
+      await this.loadPage();
+    } finally {
+      this.reloading = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+    }
   }
 
   ngOnDestroy(): void {
@@ -790,15 +855,13 @@ export class SettingsComponent implements OnInit, OnDestroy {
   /**
    * Re-asks about the provider just switched to, so its row does not show an
    * answer from before the user set it up. The CLI probe is forced, the same
-   * bypass the row's Check again uses. Ollama has no such bypass: the backend
-   * keeps a failed listing for 30 s, so a daemon started moments ago can still
-   * read as unreachable until that passes.
+   * bypass the row's Check again uses, and so is Ollama's.
    */
   private refreshProviderStatus(provider: string): void {
     if (provider === 'claude-code') {
       void this.recheckClaudeCode(true);
     } else if (provider === 'ollama') {
-      void this.loadModelOptions();
+      void this.recheckOllama();
     } else {
       // Chosen just now, so this is the moment openrouter.ai may be asked.
       if (provider === 'openrouter') void this.loadModelList(provider, this.modelLoadRound);
@@ -971,8 +1034,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   /** One provider's list, dropped if a newer round of loadModelOptions started meanwhile. */
-  private async loadModelList(provider: string, round: number): Promise<void> {
-    const list = await this.wails.listModels(provider).catch(() => null);
+  private async loadModelList(provider: string, round: number, refresh = false): Promise<void> {
+    const list = await (refresh ? this.wails.refreshModels(provider) : this.wails.listModels(provider)).catch(() => null);
     if (round !== this.modelLoadRound) return;
     this.modelOptions[provider] = list?.models ?? [];
     const listed = (list?.models ?? []).map(toModelOption);
@@ -1016,6 +1079,46 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Asks Ollama again, past the backend's cache. byUser is the card's button,
+   * which shows that it is working.
+   */
+  async recheckOllama(byUser = false): Promise<void> {
+    if (this.ollamaAsking) {
+      // A click that brings the window back is a focus first, whose own check
+      // is running by now. The button shows that one as its own.
+      if (byUser) {
+        this.ollamaChecking = true;
+        this.cdr.detectChanges();
+      }
+      return;
+    }
+    this.ollamaAsking = true;
+    this.ollamaChecking = byUser;
+    this.cdr.detectChanges();
+    try {
+      await this.loadModelList('ollama', this.modelLoadRound, true);
+      // As for Claude Code: the problem the note was about is gone.
+      if (this.modelSource['ollama'] === 'live' && this.settings?.active_provider === 'ollama') {
+        this.dropSilentFixNote();
+      }
+    } finally {
+      this.ollamaAsking = false;
+      this.ollamaChecking = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+    }
+  }
+
+  /**
+   * Back in KeyLint, perhaps from starting Ollama or pulling a model: ask again,
+   * if the last answer was that there is none (#61). Not while there are
+   * models, so switching windows does not keep polling a working setup.
+   */
+  protected onWindowFocus(): void {
+    const source = this.modelSource['ollama'];
+    if (source === 'unreachable' || source === 'empty') void this.recheckOllama();
+  }
+
   private async refreshKeyStatuses(): Promise<void> {
     await Promise.all(
       this.providerKeys.map(async pk => {
@@ -1043,14 +1146,27 @@ export class SettingsComponent implements OnInit, OnDestroy {
   cancelEdit(pk: ProviderKey): void {
     pk.editing = false;
     pk.draftKey = '';
+    this.focusEditKey(pk);
+  }
+
+  /**
+   * The editor is gone and the button that opened it back in its place: so is
+   * the focus, unless the user has taken it elsewhere meanwhile.
+   */
+  private focusEditKey(pk: ProviderKey): void {
+    this.cdr.detectChanges();
+    if (document.activeElement && document.activeElement !== document.body) return;
+    this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="key-edit-${pk.id}"] button`)?.focus();
   }
 
   async saveKey(pk: ProviderKey): Promise<void> {
     if (!pk.draftKey) return;
     pk.saving = true;
     this.keyError = '';
+    let saved = false;
     try {
       await this.wails.setKey(pk.id, pk.draftKey);
+      saved = true;
       pk.editing = false;
       pk.draftKey = '';
       pk.status = await this.wails.getKeyStatus(pk.id);
@@ -1063,6 +1179,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       pk.saving = false;
       if (!this.destroyed) this.cdr.markForCheck();
     }
+    if (saved && !this.destroyed) this.focusEditKey(pk);
     // The model list depends on this key.
     void this.loadModelOptions();
   }
@@ -1144,9 +1261,17 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.saveError = '';
     try {
       await this.wails.resetSettings();
-      this.settings = await this.wails.loadSettings();
     } catch (e) {
       this.saveError = `Could not reset settings: ${e instanceof Error ? e.message : String(e)}`;
+      this.formBusy = false;
+      if (!this.destroyed) this.cdr.detectChanges();
+      return;
+    }
+    try {
+      this.settings = await this.wails.loadSettings();
+    } catch (e) {
+      // The reset is done; saving the form from before would undo it.
+      this.showLoadError(e, true);
       return;
     } finally {
       this.formBusy = false;

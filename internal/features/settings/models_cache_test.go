@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -467,4 +468,30 @@ func serviceWithUnreachableOllama(t *testing.T, cached cachedModelList) *Service
 	}
 	svc.current.Providers.OllamaURL = "http://127.0.0.1:1"
 	return svc
+}
+
+// "Check again" after starting Ollama: the failure from moments ago is still
+// cached for 30 seconds, and serving it would make the button a lie (#61).
+func TestRefreshModelsAsksAgainDespiteTheCache(t *testing.T) {
+	running, asked := false, 0
+	svc := &Service{current: Default(), listModels: func(context.Context, string, llm.Config) (llm.ModelList, error) {
+		asked++
+		if !running {
+			return llm.ModelList{Source: llm.ModelSourceUnreachable}, errors.New("connection refused")
+		}
+		return llm.ModelList{Models: []llm.ModelInfo{{ID: "llama3"}}, Source: llm.ModelSourceLive}, nil
+	}}
+
+	svc.ListModels(llm.ProviderOllama)
+	running = true
+	if got := svc.ListModels(llm.ProviderOllama); got.Source != llm.ModelSourceUnreachable || asked != 1 {
+		t.Fatalf("source = %q after %d calls: this test needs a cached failure to get past", got.Source, asked)
+	}
+	got := svc.RefreshModels(llm.ProviderOllama)
+	if got.Source != llm.ModelSourceLive || len(got.Models) != 1 {
+		t.Errorf("RefreshModels = %+v, want the live list", got)
+	}
+	if svc.ListModels(llm.ProviderOllama); asked != 2 {
+		t.Errorf("provider asked %d times, want 2: the fresh list is cached like any other", asked)
+	}
 }

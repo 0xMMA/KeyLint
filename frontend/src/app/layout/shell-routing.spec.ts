@@ -10,6 +10,7 @@ import { FixComponent } from '../features/fix/fix.component';
 import { TextEnhancementComponent, resetPyramidizeSession } from '../features/text-enhancement/text-enhancement.component';
 import { WailsService } from '../core/wails.service';
 import { createWailsMock, defaultSettings } from '../../testing/wails-mock';
+import { settle } from '../../testing/settle';
 
 // #38: after clicking the version footer (which navigates to Settings with a
 // query param) and touching the tabs, navigating away left Settings on screen
@@ -68,38 +69,51 @@ describe('ShellComponent — routing away from Settings', () => {
 
     // 1. The version footer: Settings with the About tab selected.
     await router.navigate(['/settings'], { queryParams: { tab: 'about' } });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
     expect(routedPages(el), 'settings should be the only page').toEqual(['settings']);
 
     // 2. Click through the tabs, the way the repro does.
     const tabs = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]'));
     for (const tab of tabs) {
       tab.click();
-      fixture.detectChanges();
-      await fixture.whenStable();
+      await settle(fixture);
     }
 
     // 3. Navigate away.
     await router.navigate(['/enhance']);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
 
     expect(routedPages(el), 'Settings must not survive the navigation').toEqual(['enhance']);
+  });
+
+  // KeyLint started at sign-in, hidden: the shortcut can be the first thing that
+  // happens, before the page has loaded far enough for the shell to listen.
+  it('opens Pyramidize for a shortcut pressed before the shell was there', async () => {
+    wailsMock.hasPendingPyramidize.mockReturnValue(true);
+    wailsMock.takePendingPyramidize.mockReturnValueOnce(true);
+    wailsMock.readClipboard.mockResolvedValue('text of the early shortcut');
+    const harness = await RouterTestingHarness.create('/');
+    for (let i = 0; i < 3; i++) {
+      await new Promise(resolve => setTimeout(resolve));
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+    }
+
+    expect(router.url).toBe('/enhance');
+    expect(routedPages(harness.fixture.nativeElement)).toEqual(['enhance']);
+    const page = harness.fixture.debugElement.query(By.directive(TextEnhancementComponent)).componentInstance as TextEnhancementComponent;
+    expect(page.originalTextView).toBe('text of the early shortcut');
   });
 
   it('opens About again from the version link after another tab was picked (same URL)', async () => {
     const harness = await RouterTestingHarness.create();
     const fixture = harness.fixture;
     const el: HTMLElement = fixture.nativeElement;
-    const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
     const selected = () => el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim();
     // The first visit as the version link makes it; the second goes through
     // the shell's own goToAbout().
     await router.navigate(['/settings'], { queryParams: { tab: 'about' } });
-    await settle();
+    await settle(fixture);
     expect(selected()).toBe('About');
     const shell = fixture.debugElement.query(By.directive(ShellComponent)).componentInstance as ShellComponent;
     // goToAbout() does not return the navigation; wait for it before rendering.
@@ -107,11 +121,11 @@ describe('ShellComponent — routing away from Settings', () => {
     const versionLink = async () => {
       shell.goToAbout();
       await navigate.mock.results.at(-1)!.value;
-      await settle();
+      await settle(fixture);
     };
 
     Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]')).find(t => t.textContent?.trim() === 'General')!.click();
-    await settle();
+    await settle(fixture);
     expect(selected()).toBe('General');
     expect(router.url).toBe('/settings?tab=about');
 

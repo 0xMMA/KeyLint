@@ -466,8 +466,7 @@ export class WelcomeWizardComponent implements OnInit {
       // The one field, not a whole Settings object: a save of everything would
       // write back whatever this screen happened to load.
       await this.wails.setActiveProvider(provider);
-      await this.wails.completeSetup();
-      await this.router.navigate(['/']);
+      await this.leave();
     } catch (err) {
       this.error.set(`Could not save your choice: ${describe(err)}. Try again, or set it up later.`);
     } finally {
@@ -475,13 +474,20 @@ export class WelcomeWizardComponent implements OnInit {
     }
   }
 
+  private async leave(): Promise<void> {
+    await this.wails.completeSetup();
+    // The shortcut already works during setup, but no page took it. Left
+    // waiting, it would open Pyramidize with whatever is copied by now.
+    this.wails.takePendingPyramidize();
+    await this.router.navigate(['/']);
+  }
+
   /** Leaves setup without choosing anything; Settings › AI Providers has it all. */
   async skip(): Promise<void> {
     this.skipping.set(true);
     this.error.set(null);
     try {
-      await this.wails.completeSetup();
-      await this.router.navigate(['/']);
+      await this.leave();
     } catch (err) {
       this.error.set(`Could not close setup: ${describe(err)}.`);
     } finally {
