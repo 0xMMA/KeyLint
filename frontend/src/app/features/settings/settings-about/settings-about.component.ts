@@ -119,7 +119,7 @@ const UNLOCK_TAPS = 7;
                 data-testid="update-success-msg"
                 severity="success"
                 [text]="updateRestartRequired
-                  ? installTarget + ' is installing — the app will close shortly.'
+                  ? installTarget + ' is installing. KeyLint closes and comes back on its own.'
                   : installTarget + ' installed! Restart the app to use ' + (installTarget === 'Update' ? 'the new version.' : 'it.')"
               />
             }

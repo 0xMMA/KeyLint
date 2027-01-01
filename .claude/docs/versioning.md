@@ -132,7 +132,7 @@ generated notes the same way.
 always offers "Back to latest release", says when a release came out after the
 running build, and when a PR build's release is gone offers main or the latest
 release. One click each; nothing installs on its own. Only builds that passed
-`test`, `test-windows` and `e2e` are published.
+`test`, `test-windows`, `test-installer` and `e2e` are published.
 
 **Trust model** — written out above `publish-dev-build` in `build-linux.yml`:
 only that job and the cleanup job have `contents: write`, neither runs code from
@@ -187,6 +187,33 @@ v<latest stable>" instead of "already on the latest version"
 check offers no way back). One click, never on its own. The channel is saved
 the moment it is picked (`SetUpdateChannel`), so the check asks about the
 channel on screen.
+
+## The Windows installer
+
+`build/windows/nsis/project.nsi` has one page: progress. No Welcome, folder or
+Finish page (owner decision 2027-01-02: whoever clicks Install in the app has
+decided). It closes by itself and starts KeyLint again. Windows still asks for
+administrator rights, because KeyLint lives in Program Files.
+
+- **It waits for KeyLint to close.** The app starts the installer and quits two
+  seconds later; the three clicks of the old wizard used to cover that. The
+  installer waits until `KeyLint.exe` can be written, six seconds at most, then
+  ends KeyLint. That is also what happens to one left in the tray when the file
+  is opened by hand.
+- **An update goes to the folder KeyLint is in**, read from its uninstall entry.
+  A first install can name another one: `setup.exe /D=C:\Tools\KeyLint` (last
+  argument, no quotes).
+- **`/S`** installs without a window and does not start KeyLint.
+- **It starts KeyLint through Explorer**, so KeyLint does not inherit the
+  installer's administrator rights (`instance_test.go`).
+- **An update's look is the new version's.** The downloaded installer decides, so
+  an update from v5.1.1 is without the wizard too, and going back to v5.1.1 or
+  older brings it back once.
+
+CI runs the real installer on Windows with nobody to click
+(`scripts/test-installer.ps1`, job `test-installer`), and keeps screenshots of it
+as the artifact `installer-screenshots`. UAC is off on that machine, so the
+prompt and the rights KeyLint gets are not covered there.
 
 ## The bundled WebView2 bootstrapper
 

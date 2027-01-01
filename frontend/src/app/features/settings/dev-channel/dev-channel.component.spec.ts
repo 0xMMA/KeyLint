@@ -104,7 +104,7 @@ describe('DevChannelComponent', () => {
     await click('install-v0.0.0-pr.12');
 
     expect(wailsMock.installDevBuild).toHaveBeenCalledWith('v0.0.0-pr.12');
-    expect(text('dev-install-success')).toContain('the app will close shortly');
+    expect(text('dev-install-success')).toContain('comes back on its own');
   });
 
   it('shows an install failure instead of breaking', async () => {

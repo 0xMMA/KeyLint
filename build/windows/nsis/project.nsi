@@ -54,24 +54,18 @@ VIAddVersionKey "ProductName"     "${INFO_PRODUCTNAME}"
 ManifestDPIAware true
 
 !include "MUI.nsh"
+!include "LogicLib.nsh"
 
 !define MUI_ICON "..\icon.ico"
 !define MUI_UNICON "..\icon.ico"
 # !define MUI_WELCOMEFINISHPAGE_BITMAP "resources\leftimage.bmp" #Include this to add a bitmap on the left side of the Welcome Page. Must be a size of 164x314
-!define MUI_FINISHPAGE_NOAUTOCLOSE # Wait on the INSTFILES page so the user can take a look into the details of the installation steps
-!define MUI_ABORTWARNING # This will warn the user if they exit from the installer.
-# Through Explorer, so KeyLint runs as the user: started from here directly it
-# would be elevated like this installer, and starting KeyLint again could not
-# reach it (internal/features/instance).
-!define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""
-!define MUI_FINISHPAGE_RUN_TEXT "Launch ${INFO_PRODUCTNAME}"
 
-!insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
-# !insertmacro MUI_PAGE_LICENSE "resources\eula.txt" # Adds a EULA page to the installer
-!insertmacro MUI_PAGE_DIRECTORY # In which folder install page.
-!insertmacro MUI_PAGE_INSTFILES # Installing page.
-!insertmacro MUI_PAGE_FINISH # Finished installation page.
+# One page, and nothing to click: whoever starts this has decided already, in the
+# app or by opening the file. It shows its progress, closes and starts KeyLint.
+# A folder can be given on the command line (/D=C:\Tools\KeyLint, as the last
+# argument); /S installs without a window and without starting KeyLint.
+# CI runs it for real: scripts/test-installer.ps1.
+!insertmacro MUI_PAGE_INSTFILES
 
 !insertmacro MUI_UNPAGE_INSTFILES # Uninstalling page
 
@@ -83,19 +77,81 @@ ManifestDPIAware true
 
 Name "${INFO_PRODUCTNAME}"
 OutFile "..\..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the installer's file.
-InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" # Default installing folder ($PROGRAMFILES is Program Files folder).
-ShowInstDetails show # This will always show the installation details.
+# No InstallDir: .onInit picks the folder, and has to see whether /D= gave one.
+ShowInstDetails hide # The list of steps is one click away when something fails.
+BrandingText "${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION}"
+AllowSkipFiles off # A KeyLint.exe that cannot be replaced is no installation: retry or cancel.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
 
-   ; Close any running KeyLint instance so the installer can replace the exe.
-   nsExec::ExecToLog 'taskkill /IM ${PRODUCT_EXECUTABLE}'
-   Sleep 1000
+   ${If} $INSTDIR == ""
+      StrCpy $INSTDIR "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
+
+      ; An update goes where KeyLint is. The entry reads "C:\...\uninstall.exe",
+      ; quotes included.
+      SetRegView 64
+      ReadRegStr $0 HKLM "${UNINST_KEY}" "UninstallString"
+      StrCpy $0 $0 "" 1
+      ${GetParent} $0 $0
+      ${If} $0 != ""
+      ${AndIf} ${FileExists} "$0\${PRODUCT_EXECUTABLE}"
+         StrCpy $INSTDIR $0
+      ${EndIf}
+   ${EndIf}
+FunctionEnd
+
+; Waits until KeyLint.exe can be written, which it cannot while it runs. Sets the
+; error flag when it still runs after six seconds.
+Function WaitUntilClosed
+   StrCpy $1 0
+   ${While} $1 < 30
+      ${IfNot} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+         ClearErrors
+         Return
+      ${EndIf}
+      ClearErrors
+      FileOpen $0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+      ${IfNot} ${Errors}
+         FileClose $0
+         Return
+      ${EndIf}
+      Sleep 200
+      IntOp $1 $1 + 1
+   ${EndWhile}
+   SetErrors
+FunctionEnd
+
+; Through Explorer, so KeyLint runs as the user: started from here directly it
+; would be elevated like this installer, and starting KeyLint again could not
+; reach it (internal/features/instance).
+Function .onInstSuccess
+   ${IfNot} ${Silent}
+      Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
+   ${EndIf}
 FunctionEnd
 
 Section
+    SetAutoClose true
     !insertmacro wails.setShellContext
+
+    # An update from inside the app starts this installer and then quits KeyLint,
+    # which takes it a few seconds (SetQuitFunc in main.go). A KeyLint in the tray
+    # does not quit when it is asked to close, so one that is still there after
+    # that is ended.
+    SetDetailsPrint both
+    DetailPrint "Waiting for ${INFO_PRODUCTNAME} to close"
+    Call WaitUntilClosed
+    ${If} ${Errors}
+        # By its full path: this runs as administrator from the temp folder, and
+        # a taskkill.exe lying there would be found first.
+        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${PRODUCT_EXECUTABLE}'
+        Pop $0
+        Call WaitUntilClosed
+    ${EndIf}
+    ClearErrors
+    DetailPrint "Installing ${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION}"
+    SetDetailsPrint listonly
 
     !insertmacro wails.webview2runtime
 

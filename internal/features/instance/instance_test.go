@@ -56,13 +56,17 @@ func TestTheInstallerStartsKeyLintAsTheUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{
-		`!define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"`,
-		`!define MUI_FINISHPAGE_RUN_PARAMETERS "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""`,
-	} {
-		if !strings.Contains(string(script), "\n"+line) {
-			t.Errorf("project.nsi lacks %s", line)
+	// CI runs the installer too (scripts/test-installer.ps1), but UAC is off on
+	// its machine, so both ways of starting KeyLint look the same there.
+	var starts []string
+	for line := range strings.Lines(string(script)) {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Exec") && strings.Contains(line, "${PRODUCT_EXECUTABLE}") {
+			starts = append(starts, line)
 		}
+	}
+	want := `Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'`
+	if len(starts) != 1 || starts[0] != want {
+		t.Errorf("project.nsi starts KeyLint with %q, want only %s", starts, want)
 	}
 }
 
