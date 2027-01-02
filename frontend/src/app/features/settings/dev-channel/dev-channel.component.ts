@@ -147,7 +147,7 @@ import { versionLabel, isDevVersion } from '../../../core/version-label';
           data-testid="dev-install-success"
           severity="success"
           [text]="installResult.restart_required
-            ? 'Installing — the app will close shortly.'
+            ? 'Installing. KeyLint closes and comes back on its own.'
             : 'Installed. Restart KeyLint to use it.'"
         />
       }

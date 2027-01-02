@@ -567,7 +567,7 @@ describe('SettingsComponent', () => {
         mock.checkForUpdate.mockResolvedValue(onBeta);
         await press('check-update-btn');
         await press('return-to-release-btn');
-        expect(q('update-success-msg')?.textContent).toContain('v5.0.1 is installing');
+        expect(q('update-success-msg')?.textContent).toContain('v5.0.1 is installing. KeyLint closes and comes back');
       });
 
       it('keeps the channel fixed while an install runs', async () => {
