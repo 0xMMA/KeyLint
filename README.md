@@ -46,7 +46,7 @@ API keys are kept in your operating system's keyring and only ever sent to the p
 ## Install
 
 1. Download the installer (`…-windows-amd64-setup.exe`) or the portable `.exe` from the [latest release](https://github.com/0xMMA/KeyLint/releases/latest).
-2. Run it. The installer asks nothing: it shows its progress, closes and starts KeyLint. The setup wizard then walks you through choosing a provider; if the Claude Code CLI is installed and signed in, it offers that in one click, with no key to enter.
+2. Run it. The installer needs administrator rights and asks nothing else: it shows its progress, closes and starts KeyLint. The setup wizard then walks you through choosing a provider; if the Claude Code CLI is installed and signed in, it offers that in one click, with no key to enter.
 3. Select some text and press <kbd>Ctrl</kbd>+<kbd>G</kbd>.
 
 KeyLint lives in the system tray: single-click for the menu, double-click to open the window.

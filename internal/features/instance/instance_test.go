@@ -70,6 +70,21 @@ func TestTheInstallerStartsKeyLintAsTheUser(t *testing.T) {
 	}
 }
 
+// The installer looks for the guard's window to tell whether KeyLint still runs.
+// Were the name wrong it would not wait, and the KeyLint it starts would hand
+// over to the one that is about to quit. Then none is left.
+func TestTheInstallerKnowsTheGuard(t *testing.T) {
+	script, err := os.ReadFile("../../../build/windows/nsis/project.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Wails' name for it: single_instance_windows.go, className.
+	want := `!define GUARD_WINDOW "wails-app-` + optionsFor("windows", "5.1.1", func() {}).UniqueID + `-sic"`
+	if !strings.Contains(string(script), "\n"+want) {
+		t.Errorf("project.nsi lacks %s", want)
+	}
+}
+
 func TestWhichBuildsShareAnInstance(t *testing.T) {
 	idOf := func(version string) string { return optionsFor("windows", version, func() {}).UniqueID }
 	release := idOf("5.1.0")

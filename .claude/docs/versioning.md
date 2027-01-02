@@ -197,12 +197,15 @@ administrator rights, because KeyLint lives in Program Files.
 
 - **It waits for KeyLint to close.** The app starts the installer and quits two
   seconds later; the three clicks of the old wizard used to cover that. The
-  installer waits until `KeyLint.exe` can be written, six seconds at most, then
-  ends KeyLint. That is also what happens to one left in the tray when the file
-  is opened by hand.
+  installer waits until no KeyLint runs any more (its single-instance guard is
+  gone and `KeyLint.exe` can be written), six seconds at most, then ends it. That
+  is also what happens to one left in the tray when the file is opened by hand,
+  and to the portable one, whose update installs KeyLint. If another user of the
+  PC has the installed KeyLint open, theirs is ended too.
 - **An update goes to the folder KeyLint is in**, read from its uninstall entry.
   A first install can name another one: `setup.exe /D=C:\Tools\KeyLint` (last
-  argument, no quotes).
+  argument, no quotes). It has to be a folder of its own: uninstalling deletes
+  the whole folder.
 - **`/S`** installs without a window and does not start KeyLint.
 - **It starts KeyLint through Explorer**, so KeyLint does not inherit the
   installer's administrator rights (`instance_test.go`).

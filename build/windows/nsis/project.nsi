@@ -101,25 +101,49 @@ Function .onInit
    ${EndIf}
 FunctionEnd
 
-; Waits until KeyLint.exe can be written, which it cannot while it runs. Sets the
-; error flag when it still runs after six seconds.
+; The window of a running KeyLint's single-instance guard (the ID in
+; internal/features/instance, the rest is Wails'). It tells of a portable KeyLint
+; too, which is another file in another folder.
+!define GUARD_WINDOW "wails-app-KeyLint-sic"
+
+; Waits until no KeyLint runs: the guard is gone, or the one started at the end
+; would hand over to the old one and exit, and KeyLint.exe can be written. Sets
+; the error flag when that is not so after six seconds.
 Function WaitUntilClosed
    StrCpy $1 0
    ${While} $1 < 30
-      ${IfNot} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+      FindWindow $0 "${GUARD_WINDOW}"
+      ${If} $0 = 0
+         ${IfNot} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+            ClearErrors
+            Return
+         ${EndIf}
          ClearErrors
-         Return
-      ${EndIf}
-      ClearErrors
-      FileOpen $0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
-      ${IfNot} ${Errors}
-         FileClose $0
-         Return
+         FileOpen $0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+         ${IfNot} ${Errors}
+            FileClose $0
+            Return
+         ${EndIf}
       ${EndIf}
       Sleep 200
       IntOp $1 $1 + 1
    ${EndWhile}
    SetErrors
+FunctionEnd
+
+; Ends the KeyLint that is still there. By its full path, taskkill: this runs as
+; administrator from the temp folder, and one lying there would be found first.
+Function EndKeyLint
+   FindWindow $0 "${GUARD_WINDOW}"
+   ${If} $0 <> 0
+      System::Call 'user32::GetWindowThreadProcessId(p r0, *i .r0)'
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /PID $0'
+   ${Else}
+      ; No guard, but the file is in use: a KeyLint older than the guard, or one
+      ; that another user of this PC has open.
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${PRODUCT_EXECUTABLE}'
+   ${EndIf}
+   Pop $0
 FunctionEnd
 
 ; Through Explorer, so KeyLint runs as the user: started from here directly it
@@ -143,10 +167,7 @@ Section
     DetailPrint "Waiting for ${INFO_PRODUCTNAME} to close"
     Call WaitUntilClosed
     ${If} ${Errors}
-        # By its full path: this runs as administrator from the temp folder, and
-        # a taskkill.exe lying there would be found first.
-        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${PRODUCT_EXECUTABLE}'
-        Pop $0
+        Call EndKeyLint
         Call WaitUntilClosed
     ${EndIf}
     ClearErrors
